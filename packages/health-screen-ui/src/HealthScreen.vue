@@ -35,9 +35,11 @@ import type {
   HealthScreenTransport,
   HealthScreenGroup,
   HealthScreenRecord,
+  HealthReferenceInput,
 } from "@saydian/app-contracts";
 import HealthReferenceDialog from "./HealthReferenceDialog.vue";
 import HealthScreenProfileDialog from "./HealthScreenProfileDialog.vue";
+import CardiovascularReportDialog from "./CardiovascularReportDialog.vue";
 import {
   MeasurementObserver,
   MEASUREMENT_POLL_MS,
@@ -79,8 +81,17 @@ const days = ref<HealthScreenDays>(7),
   confirmOpen = ref(false),
   referenceOpen = ref(false),
   profileOpen = ref(false),
+  cardiovascularOpen = ref(false),
   motion = ref(true),
   visible = ref(!document.hidden);
+const referenceMetric = ref<HealthReferenceInput["metric"]>("BLOOD_GLUCOSE");
+function addCardiovascularPressure() {
+  referenceMetric.value = "BLOOD_PRESSURE";
+  referenceOpen.value = true;
+}
+watch(referenceOpen, (open) => {
+  if (!open) referenceMetric.value = "BLOOD_GLUCOSE";
+});
 const arrivals = ref<Record<string, { id: number; message: string; readings: string[]; until: number }>>({});
 let arrivalSequence = 0;
 let updateTimer: ReturnType<typeof setInterval> | undefined;
@@ -318,6 +329,7 @@ async function load(reset = false) {
     confirmOpen.value = false;
     referenceOpen.value = false;
     profileOpen.value = false;
+    cardiovascularOpen.value = false;
     measurements.reset();
     arrivals.value = {};
   }
@@ -997,6 +1009,15 @@ onBeforeUnmount(() => {
                 tab === "trends" ? "趋势研究与参考对照" : chosen.label
               }}<span class="muted">近{{ days }}天</span>
             </h2>
+            <button
+              v-if="screen.cardiovascularEnabled && group === 'cardiovascular'"
+              class="cardiovascular-entry"
+              type="button"
+              aria-haspopup="dialog"
+              @click="cardiovascularOpen = true"
+            >
+              <FirstAidKit /> <span>心血管健康报告</span> <span aria-hidden="true">›</span>
+            </button>
             <template v-if="tab === 'detail'"
               ><div v-if="series.length" class="metric-cards">
                 <article v-for="s in series" :key="s.key">
@@ -1335,6 +1356,21 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </div>
+    <CardiovascularReportDialog
+      v-if="cardiovascularOpen && screen?.cardiovascularEnabled"
+      :member-id="memberId"
+      :days="days"
+      :timezone="screen.period.timezone"
+      :refresh-key="screen.fetchedAt"
+      :suspended="profileOpen || referenceOpen"
+      :transport="transport.cardiovascular"
+      :error-message="errorMessage"
+      @close="cardiovascularOpen = false"
+      @edit-basics="profileOpen = true"
+      @add-pressure="addCardiovascularPressure"
+      @evidence="cardiovascularOpen = false; showEvidence($event)"
+      @denied="denyReference"
+    />
     <HealthScreenProfileDialog v-if="profileOpen && screen" :member-id="memberId" :transport="transport" :error-message="errorMessage"
       @close="profileOpen=false" @saved="profileOpen=false;load()" @denied="profileOpen=false;emit('access-lost')" />
     <HealthReferenceDialog
@@ -1343,6 +1379,7 @@ onBeforeUnmount(() => {
       :member-name="shownName"
       :member-no="screen.member.memberNo"
       :transport="transport"
+      :initial-metric="referenceMetric"
       :error-message="errorMessage"
       @close="referenceOpen = false"
       @saved="load()"

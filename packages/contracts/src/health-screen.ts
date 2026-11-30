@@ -1,3 +1,5 @@
+import type { CardiovascularTransport } from "./cardiovascular";
+
 /** Individual-member health screen. Null is missing, never an implicit zero. */
 export type HealthScreenDays = 7 | 30 | 90;
 export type HealthScreenGroup =
@@ -133,6 +135,7 @@ export interface HealthScreenResponse extends HealthScreenFacts {
   };
   analysis: MemberAnalysisResult | null;
   analysisStale: boolean;
+  cardiovascularEnabled?: boolean;
   availability: {
     canGenerate: boolean;
     reasons: string[];
@@ -164,6 +167,7 @@ export interface HealthScreenRecords {
   nextCursor: string | null;
 }
 export interface HealthScreenTransport {
+  cardiovascular: CardiovascularTransport;
   profile(id: string, signal: AbortSignal): Promise<ScreenProfileGate>;
   completeProfile(
     id: string,

@@ -174,6 +174,26 @@ try {
   assert.equal((await db.query('SELECT "screenName" FROM "HealthProfile" WHERE "userId"=$1',[user])).rows[0].screenName,null);
   await db.query('INSERT INTO "HealthScreenLogin" ("scanHash","pollHash","expiresAt") VALUES ($1,$2,NOW())',["synthetic-scan","synthetic-poll"]);
   const referenceBefore = await snapshot(db, ["MemberHealthReference"]);
+  const legacyAnalysis = randomUUID(), cardiovascularAnalysis = randomUUID();
+  const insertAnalysis = 'INSERT INTO "MemberHealthAnalysis" (id,"userId","actorType","actorId","consentSnapshot","requestKey","inputDigest","windowDays",period,facts,"evidenceIndex","scoreSnapshot","templateVersion","updatedAt") VALUES ($1::uuid,$2::uuid,\'MEMBER\',$2::uuid,\'synthetic\',$1::uuid::text,\'synthetic\',7,\'{}\',\'{}\',\'[]\',\'{}\',\'synthetic-v1\',NOW())';
+  await db.query(insertAnalysis, [legacyAnalysis, user]);
+  const legacySnapshot = (
+    await db.query('SELECT to_jsonb(a) AS data FROM "MemberHealthAnalysis" a WHERE id=$1', [legacyAnalysis])
+  ).rows[0].data;
+  const cardiovascularMigration = await readFile(join(
+    migrations, "20261130120000_member_cardiovascular_report", "migration.sql",
+  ), "utf8");
+  assert(!/DROP\s|TRUNCATE\s|DELETE\s+FROM|UPDATE\s+"/i.test(cardiovascularMigration));
+  await db.query(cardiovascularMigration);
+  assert.deepEqual((
+    await db.query('SELECT to_jsonb(a) AS data FROM "MemberHealthAnalysis" a WHERE id=$1', [legacyAnalysis])
+  ).rows[0].data, { ...legacySnapshot, kind: "GENERAL", cardiovascularSnapshot: null });
+  await db.query('INSERT INTO "MemberCardiovascularProfile" ("userId",smoking,diabetes,treated,"priorCvd","updatedAt") VALUES ($1,false,NULL,true,false,NOW())', [user]);
+  await db.query(insertAnalysis, [cardiovascularAnalysis, user]);
+  await db.query('UPDATE "MemberHealthAnalysis" SET kind=\'CARDIOVASCULAR\',"cardiovascularSnapshot"=$2 WHERE id=$1', [
+    cardiovascularAnalysis, { risk: { model: "framingham-general-cvd-bmi-2008-v1", status: "NEEDS_INPUT", riskAge: null } },
+  ]);
+  const reportsBefore = await snapshot(db, ["MemberHealthAnalysis", "MemberCardiovascularProfile"]);
   const dump = process.env.PG_DUMP_BIN,
     restoreBin = process.env.PG_RESTORE_BIN;
   assert(
@@ -205,14 +225,7 @@ try {
     await snapshot(restored, ["MemberHealthReference"]),
     referenceBefore,
   );
-  assert.equal(
-    (
-      await restored.query(
-        'SELECT COUNT(*)::int AS n FROM "MemberHealthAnalysis"',
-      )
-    ).rows[0].n,
-    0,
-  );
+  assert.deepEqual(await snapshot(restored, ["MemberHealthAnalysis", "MemberCardiovascularProfile"]), reportsBefore);
   assert.equal(
     (
       await restored.query(
@@ -228,7 +241,8 @@ try {
       existingTablesPreserved: tables.length,
       oldHealthRecordsPreserved: 1,
       oldCreditsPreserved: 1,
-      newAnalysisAndRulesEmpty: true,
+      scoringRulesEmpty: true,
+      generalAndCardiovascularSnapshotsRestored: true,
       manualReferencesRestored: referenceBefore.MemberHealthReference.count,
     }),
   );

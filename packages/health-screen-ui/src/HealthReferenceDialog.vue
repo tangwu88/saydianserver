@@ -18,9 +18,10 @@ const props = defineProps<{
   memberNo: number;
   transport: HealthScreenTransport;
   errorMessage: (e: unknown) => string;
+  initialMetric?: HealthReferenceInput["metric"];
 }>();
 const emit = defineEmits<{ close: []; saved: []; "edit-profile":[]; denied: [error: unknown] }>();
-const metric = ref<HealthReferenceInput["metric"]>("BLOOD_GLUCOSE");
+const metric = ref<HealthReferenceInput["metric"]>(props.initialMetric || "BLOOD_GLUCOSE");
 const context = ref<HealthReferenceInput["context"]>("FASTING");
 const method = ref<HealthReferenceInput["method"]>("GLUCOSE_METER");
 const unit = ref("mmol/L"),
@@ -61,7 +62,7 @@ watch(metric, () => {
   context.value = def.value.contexts[0];
   fieldValues.value = {};
   notice.value = "";
-});
+}, { immediate: true });
 function failure(e: any) {
   if (!active || e?.code === "ERR_CANCELED") return;
   error.value = props.errorMessage(e);

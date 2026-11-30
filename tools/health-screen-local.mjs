@@ -18,8 +18,8 @@ const { Client } = createRequire(join(root, "apps/migrator/package.json"))(
 const database =
   "postgresql://health_preview@127.0.0.1:55447/saydian_health_screen_preview";
 const action = process.argv[2];
-if (!["prepare", "api", "admin", "vip", "arrival", "access-api"].includes(action))
-  throw Error("Use prepare/api/admin/vip/arrival");
+if (!["prepare", "api", "admin", "vip", "arrival", "access-api", "cardiovascular-api"].includes(action))
+  throw Error("Use prepare/api/admin/vip/arrival/access-api/cardiovascular-api");
 const run = (cmd, args, env) =>
   new Promise((done, reject) => {
     const p = spawn(cmd, args, {
@@ -209,6 +209,43 @@ if (action === "prepare") {
   process.exit(0);
 }
 const saved = JSON.parse(await readFile(file, "utf8"));
+const previewCardio = action === "cardiovascular-api";
+const accessPreview = action === "access-api" || previewCardio;
+const previewAi = {
+  AI_PROVIDER: "compatible",
+  AI_API_KEY: "local-cardiovascular-fixture",
+  AI_BASE_URL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  AI_MODEL: "qwen-cardio-local-preview",
+  HEALTH_REPORT_WORKER_ENABLED: "true",
+  H5_DEMO_ENABLED: "false",
+};
+if (previewCardio) {
+  if (saved.env.DATABASE_URL !== database || saved.env.HOST !== "127.0.0.1" ||
+      saved.env.H5_DEMO_ENABLED !== "true" || saved.admin.username !== "health-preview-admin")
+    throw Error("The isolated health preview database is required");
+  await run("pnpm", ["db:deploy"], saved.env);
+  const db = new PrismaClient({ datasourceUrl: database });
+  try {
+    const aiConfig = await db.integrationConfig.findUnique({ where: { key: "ai" } });
+    if (await db.integrationSecret.findUnique({ where: { integrationKey: "ai" } }) ||
+        (aiConfig?.state === "CONFIGURED" && aiConfig.publicConfig.model !== previewAi.AI_MODEL))
+      throw Error("The cardiovascular preview cannot share an existing AI configuration");
+    const config = {
+      state: "CONFIGURED",
+      publicConfig: { provider: previewAi.AI_PROVIDER, baseUrl: previewAi.AI_BASE_URL, model: previewAi.AI_MODEL },
+    };
+    await db.integrationConfig.upsert({
+      where: { key: "ai" }, create: { key: "ai", ...config }, update: config,
+    });
+    await db.appSetting.upsert({
+      where: { key: "member_cardiovascular_reports" },
+      create: { key: "member_cardiovascular_reports", public: false, value: { enabled: true } },
+      update: { public: false, value: { enabled: true } },
+    });
+  } finally {
+    await db.$disconnect();
+  }
+}
 if (action === "arrival") {
   const db = new PrismaClient({ datasources: { db: { url: database } } });
   try {
@@ -246,16 +283,23 @@ if (action === "arrival") {
   }
 }
 
-if (action === "api" || action === "access-api")
+if (action === "api" || accessPreview)
   await run(
     process.execPath,
     [
       "-r",
       join(root, "apps/api/node_modules/ts-node/register/transpile-only"),
-      ...(action === "access-api" ? ["-r",join(root,"tools/health-screen-preview-sms.cjs")] : []),
+      ...(accessPreview ? ["-r",join(root,"tools/health-screen-preview-sms.cjs")] : []),
+      ...(previewCardio ? ["-r", join(root, "tools/health-screen-cardio-preview.cjs")] : []),
       join(root, "apps/api/src/main.ts"),
     ],
-    action === "access-api" ? {...saved.env,COMMERCE_STOREFRONT_URL:"http://127.0.0.1:3312/global/saidian-mall/"} : saved.env,
+    accessPreview
+      ? {
+          ...saved.env,
+          COMMERCE_STOREFRONT_URL: "http://127.0.0.1:3312/global/saidian-mall/",
+          ...(previewCardio ? previewAi : {}),
+        }
+      : saved.env,
   );
 if (action === "admin")
   await run(

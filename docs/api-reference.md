@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **651 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **667 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -189,7 +189,7 @@
 | `POST /api/saydian-app/gift-query/v1/logout` | 退出礼品卡查询 | gift-query | Bearer查询会话；空请求体 | {loggedOut:true} | 撤销本次查询会话 |
 | `POST /api/saydian-app/gift-query/v1/query` | 按卡号批量查询是否兑换 | gift-query | Bearer查询会话；{cardNos}：8开头8位卡号，字符串或字符串数组；去重最多100张 | {items:[{cardNo,status:REDEEMED/NOT_REDEEMED/NOT_FOUND,orderNo:string\|null}],cardCount,redeemedCount,missingCount,queriedAt} | 事务写入结果快照日志后返回；仅查卡号与订单号，无会员/地址/校验码；限流；维护停写时不可查询 |
 
-## V2 App 接口（225）
+## V2 App 接口（230）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -309,6 +309,11 @@
 | `POST /api/saydian-app/v2/member-health-screen/me/references/:id/void` | 撤销参考测量 | member | path:id；memberId、referenceId；reason需5至200字 | 保留历史和首次撤销理由；后续聚合排除；不覆盖历史分析快照 | 大屏专用会话，只限本人；资料、开关、授权和次数按操作核验 |
 | `POST /api/saydian-app/v2/member-health-screen/me/analyses` | 创建或复用独立大屏分析 | member | {days,inputDigest:SHA256,requestKey:UUID} | MemberAnalysisResult；会员级锁；相同输入复用；扣次和Outbox同事务；no-store | 大屏专用会话，只限本人；资料、开关、授权和次数按操作核验 |
 | `GET /api/saydian-app/v2/member-health-screen/me/analyses/:id` | 大屏分析状态与结果 | member | path:id；memberId、id均UUID | MemberAnalysisResult；READY才含正文；no-store | 大屏专用会话，只限本人；资料、开关、授权和次数按操作核验 |
+| `GET /api/saydian-app/v2/member-health-screen/me/cardiovascular/profile` | 读取心血管风险资料 | member | 无请求体 | CardiovascularProfile；四项资料、版本及编辑权限；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计 |
+| `PATCH /api/saydian-app/v2/member-health-screen/me/cardiovascular/profile` | 保存心血管风险资料 | member | {answers:{smoking,diabetes,treated,priorCvd},expectedRevision}；答案为布尔值或 null | CardiovascularProfile；并发修改返回409 | 中国站心血管报告开关、当前大屏访问及归属权限、审计；仅会员本人和超级管理员可修改 |
+| `GET /api/saydian-app/v2/member-health-screen/me/cardiovascular/risk-age` | 获取 Framingham 心血管风险年龄 | member | query:*；days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true | CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；确定性计算，不调用模型 |
+| `POST /api/saydian-app/v2/member-health-screen/me/cardiovascular/reports` | 生成或复用 AI 心血管报告 | member | {days,inputDigest,requestKey,pressureKey?,restingConfirmed?} | CardiovascularReport；同摘要复用，失败返还；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数 |
+| `GET /api/saydian-app/v2/member-health-screen/me/cardiovascular/reports/:reportId` | 查询 AI 心血管报告 | member | path:reportId；reportId=报告UUID | CardiovascularReport；READY 才包含正文和证据；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；读取前复核当前授权 |
 | `POST /api/saydian-app/v2/member-health-screen/me/logout` | 退出大屏 | member | 大屏专用会话 | loggedOut | 撤销本浏览器大屏凭证 |
 | `GET /api/saydian-app/v2/health/records/:recordId/ecg` | 读取本人私有心电波形 | member | path:recordId；recordId=本人clientRecordId | gzip JSON数值数组；响应头x-content-sha256、x-ecg-sample-rate、x-ecg-sample-count；无公开存储地址；不存在404 | 私有文件存储 |
 | `GET /api/saydian-app/v2/health/capabilities` | 健康同步能力 | member | 无请求体 | {dailySummaryVersions:true,dailySummaryVersion:1}；只表示服务端支持日汇总版本折叠，与普通设备能力无关 | 核心服务 |
@@ -419,7 +424,7 @@
 | `GET /api/saydian-app/v2/files/:id/image` | 公开商品图片轻量版本 | public | path:id，query:width，header:if-none-match；id为公开admin-content图片UUID；width必填，仅160/480/960/1440；If-None-Match可选 | WebP图片原比例缩小不放大；ETag/304及24小时浏览器缓存；不存在或私有图片404 | 只允许ACTIVE、无会员所有者的admin-content；原图接口不变；不代理外部URL；处理并发/输入像素/字节与缓存有界 |
 | `GET /api/saydian-app/v2/files/:id` | 获取公开头像 | public | path:id；id=文件 UUID；仅 ACTIVE 且 purpose=avatar 或 admin-content 的文件 | 原始文件流，不包裹 JSON；反馈/ECG 不可经此接口下载 | 原有对象存储或 Say Ring 专用服务器持久目录 |
 
-## 管理后台接口（208）
+## 管理后台接口（214）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -438,11 +443,17 @@
 | `POST /api/saydian-app/admin/v1/member-health-analysis/:memberId/references/:referenceId/void` | 撤销参考测量 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId，path:referenceId；memberId、referenceId；reason需5至200字 | 保留历史和首次撤销理由；后续聚合排除；不覆盖历史分析快照 | 每次检查当前角色/等级/会员归属和功能开关；访问及变更审计 |
 | `GET /api/saydian-app/admin/v1/member-health-analysis/:memberId/records` | 大屏测量记录分页 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId，query:*；memberId；days、metric、cursor；审核员必填reason至少5字 | {items,nextCursor}；每页50；测量时间倒序；安全来源和质量字段；no-store | 逐次鉴权和访问审计 |
 | `POST /api/saydian-app/admin/v1/member-health-analysis/:memberId/analyses` | 创建或复用独立大屏分析 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId；{days,inputDigest:SHA256,requestKey:UUID} | MemberAnalysisResult；会员级锁；相同输入复用；扣次和Outbox同事务；no-store | 当前权限、授权和次数；超级管理员审计绕过 |
+| `GET /api/saydian-app/admin/v1/member-health-analysis/:memberId/cardiovascular/profile` | 读取心血管风险资料 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId；无请求体 | CardiovascularProfile；四项资料、版本及编辑权限；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计 |
+| `PATCH /api/saydian-app/admin/v1/member-health-analysis/:memberId/cardiovascular/profile` | 保存心血管风险资料 | admin: SUPER_ADMIN | path:memberId；{answers:{smoking,diabetes,treated,priorCvd},expectedRevision}；答案为布尔值或 null | CardiovascularProfile；并发修改返回409 | 中国站心血管报告开关、当前大屏访问及归属权限、审计；仅会员本人和超级管理员可修改 |
+| `GET /api/saydian-app/admin/v1/member-health-analysis/:memberId/cardiovascular/risk-age` | 获取 Framingham 心血管风险年龄 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId，query:*；days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true | CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；确定性计算，不调用模型 |
+| `POST /api/saydian-app/admin/v1/member-health-analysis/:memberId/cardiovascular/reports` | 生成或复用 AI 心血管报告 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId；{days,inputDigest,requestKey,pressureKey?,restingConfirmed?} | CardiovascularReport；同摘要复用，失败返还；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数 |
+| `GET /api/saydian-app/admin/v1/member-health-analysis/:memberId/cardiovascular/reports/:reportId` | 查询 AI 心血管报告 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId，path:reportId；reportId=报告UUID | CardiovascularReport；READY 才包含正文和证据；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；读取前复核当前授权 |
 | `GET /api/saydian-app/admin/v1/member-health-analysis/:memberId/analyses/:id` | 大屏分析状态与结果 | admin: SUPER_ADMIN, HEALTH_AUDITOR | path:memberId，path:id；memberId、id均UUID | MemberAnalysisResult；READY才含正文；no-store | 读取前重新鉴权、核对授权并审计 |
-| `GET /api/saydian-app/admin/v1/health-score-rules` | 评分规则版本列表 | admin: SUPER_ADMIN, HEALTH_AUDITOR | 无 | {enabled,items}；最多100版 | SUPER_ADMIN/HEALTH_AUDITOR |
+| `GET /api/saydian-app/admin/v1/health-score-rules` | 评分规则版本及大屏开关 | admin: SUPER_ADMIN, HEALTH_AUDITOR | 无 | {enabled,cardiovascularEnabled,items}。最多 100 版 | SUPER_ADMIN/HEALTH_AUDITOR |
 | `POST /api/saydian-app/admin/v1/health-score-rules` | 保存评分草稿 | admin: SUPER_ADMIN | {id?:UUID,rules?:HealthScoreRules}；缺省生成空阈值草稿 | 规则版本；已发布不可改写 | SUPER_ADMIN；保存审计 |
 | `POST /api/saydian-app/admin/v1/health-score-rules/settings` | 健康大屏开放开关 | admin: SUPER_ADMIN | {enabled:boolean} | {enabled}；与规则发布独立 | SUPER_ADMIN；变更审计 |
 | `POST /api/saydian-app/admin/v1/health-score-rules/:id/publish` | 审核发布评分版本 | admin: SUPER_ADMIN | path:id；id=规则UUID；{reviewed:true,expectedUpdatedAt:ISO时间} | 规则版本；并发更新校验；旧版本转历史 | SUPER_ADMIN；发布审计 |
+| `POST /api/saydian-app/admin/v1/health-score-rules/cardiovascular-settings` | 设置中国站心血管报告入口 | admin: SUPER_ADMIN | {enabled:boolean} | {enabled} | 仅超级管理员。遵守业务维护开关，保留变更审计 |
 | `POST /api/saydian-app/admin/v1/health-score-rules/:id/preview` | 预览已保存规则 | admin: SUPER_ADMIN | path:id；id=规则UUID，days为7/30/90，选择memberId或sample=adult_sleep | {preview:true,score}，合成样本不读取会员资料，no-store | SUPER_ADMIN，预览写审计 |
 | `GET /api/saydian-app/admin/v1/support-chat/queues` | 客服队列 | admin: SUPER_ADMIN, CUSTOMER_SERVICE, APP_OPERATIONS | query:filter?，query:before?；filter=waiting/mine/closed/ai，before=会话UUID | {items,next}；包含未读标记 | 核心服务 |
 | `GET /api/saydian-app/admin/v1/support-chat/queues/events` | 客服队列实时状态 | admin: SUPER_ADMIN, CUSTOMER_SERVICE, APP_OPERATIONS | query:filter?；filter=waiting/mine/closed/ai；后台令牌 | text/event-stream，定期重新校验后台令牌 | 核心服务 |
@@ -632,7 +643,7 @@
 | `GET /api/saydian-app/admin/v1/settings/sayheath/features` | Read the five US product version switches | admin: SUPER_ADMIN | 无请求体 | 对象 | 核心服务 |
 | `POST /api/saydian-app/admin/v1/settings/sayheath/features/:feature` | Publish an audited change to one exact version switch | admin: SUPER_ADMIN | path:feature；无请求体 | 对象 | 核心服务 |
 
-## 品牌伙伴平台接口（46）
+## 品牌伙伴平台接口（51）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -645,6 +656,11 @@
 | `POST /api/saydian-app/vip/v1/members/:memberId/health-analysis/references/:referenceId/void` | 撤销参考测量 | partner | path:memberId，path:referenceId；memberId、referenceId；reason需5至200字 | 保留历史和首次撤销理由；后续聚合排除；不覆盖历史分析快照 | 每次检查当前角色/等级/会员归属和功能开关；访问及变更审计 |
 | `GET /api/saydian-app/vip/v1/members/:memberId/health-analysis/records` | 所属会员大屏记录分页 | partner | path:memberId，query:*；memberId；days、metric、cursor可选 | {items,nextCursor}；每页50；测量时间倒序；no-store | 逐次复核等级和归属；访问审计 |
 | `POST /api/saydian-app/vip/v1/members/:memberId/health-analysis/analyses` | 申请或复用所属会员大屏分析 | partner | path:memberId；{days,inputDigest:SHA256,requestKey:UUID} | MemberAnalysisResult；事务扣次及Outbox；等价输入复用；no-store | 当前等级/归属、会员当前同意、报告次数及千问配置 |
+| `GET /api/saydian-app/vip/v1/members/:memberId/health-analysis/cardiovascular/profile` | 读取心血管风险资料 | partner | path:memberId；无请求体 | CardiovascularProfile；四项资料、版本及编辑权限；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计 |
+| `PATCH /api/saydian-app/vip/v1/members/:memberId/health-analysis/cardiovascular/profile` | 保存心血管风险资料 | partner | path:memberId；{answers:{smoking,diabetes,treated,priorCvd},expectedRevision}；答案为布尔值或 null | CardiovascularProfile；并发修改返回409 | 中国站心血管报告开关、当前大屏访问及归属权限、审计；仅会员本人和超级管理员可修改 |
+| `GET /api/saydian-app/vip/v1/members/:memberId/health-analysis/cardiovascular/risk-age` | 获取 Framingham 心血管风险年龄 | partner | path:memberId，query:*；days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true | CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；确定性计算，不调用模型 |
+| `POST /api/saydian-app/vip/v1/members/:memberId/health-analysis/cardiovascular/reports` | 生成或复用 AI 心血管报告 | partner | path:memberId；{days,inputDigest,requestKey,pressureKey?,restingConfirmed?} | CardiovascularReport；同摘要复用，失败返还；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数 |
+| `GET /api/saydian-app/vip/v1/members/:memberId/health-analysis/cardiovascular/reports/:reportId` | 查询 AI 心血管报告 | partner | path:memberId，path:reportId；reportId=报告UUID | CardiovascularReport；READY 才包含正文和证据；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；读取前复核当前授权 |
 | `GET /api/saydian-app/vip/v1/members/:memberId/health-analysis/analyses/:id` | 读取所属会员大屏分析 | partner | path:memberId，path:id；memberId、id均UUID | MemberAnalysisResult；READY才含正文；no-store | 重新检查等级、归属和授权；访问审计 |
 | `POST /api/saydian-app/vip/v1/auth/member-login` | 兑换会员一次性伙伴登录凭证 | public | {ticket,codeVerifier} | {token,expiresAt}；同一凭证只成功一次；浏览器PKCE验证防止他人转发链接切换账户 | 核对原会员会话、账户绑定、有效期及账户版本；支持微信H5授权后进入 |
 | `GET /api/saydian-app/vip/v1/agreement` | 查看当前已发布合作协议 | partner | 伙伴会话 | {agreement,accepted,viewedAt?,acceptedAt?}；首次阅读登记；草稿不返回 | 无已发布版本时不阻断现有使用 |

@@ -3,7 +3,8 @@ const fs = require("node:fs"),
   path = require("node:path");
 if (
   process.env.NODE_ENV !== "development" ||
-  process.env.H5_DEMO_ENABLED !== "true" ||
+  (process.env.H5_DEMO_ENABLED !== "true" &&
+    process.env.AI_API_KEY !== "local-cardiovascular-fixture") ||
   process.env.DATABASE_URL !==
     "postgresql://health_preview@127.0.0.1:55447/saydian_health_screen_preview"
 )
@@ -29,7 +30,7 @@ global.fetch = async (url, options) => {
   if (String(url) === "https://health-screen-preview.invalid/otp") {
     const item = JSON.parse(options.body);
     if (
-      !/^\+861990000790[1-9]$/.test(item.recipient) ||
+      !/^\+86199000079(?:0[1-9]|1[0-3])$/.test(item.recipient) ||
       !/^\d{6}$/.test(item.code)
     )
       return new Response(null, { status: 400 });

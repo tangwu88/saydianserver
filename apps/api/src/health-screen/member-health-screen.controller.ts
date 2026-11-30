@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Param,
+  Patch,
   Query,
   UseGuards,
   Header,
@@ -178,6 +179,78 @@ export class OwnHealthScreenController {
   ) {
     const actor = { type: "MEMBER" as const, id: user.id };
     return this.service.result(user.id, id, actor, req.requestId);
+  }
+  @Get("cardiovascular/profile")
+  @Header("Cache-Control", "no-store")
+  cardiovascularProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularProfile(
+      user.id,
+      { type: "MEMBER", id: user.id },
+      r.requestId,
+    );
+  }
+  @Patch("cardiovascular/profile")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  saveCardiovascularProfile(
+    @Body() body: unknown,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.saveCardiovascularProfile(
+      user.id,
+      body,
+      { type: "MEMBER", id: user.id },
+      r.requestId,
+    );
+  }
+  @Get("cardiovascular/risk-age")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
+  cardiovascularRiskAge(
+    @Query()
+    query: { days?: string; pressureKey?: string; restingConfirmed?: string },
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularRiskAge(
+      user.id,
+      query,
+      { type: "MEMBER", id: user.id },
+      r.requestId,
+    );
+  }
+  @Post("cardiovascular/reports")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  generateCardiovascular(
+    @Body() body: unknown,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.generateCardiovascular(
+      user.id,
+      body,
+      { type: "MEMBER", id: user.id },
+      r.requestId,
+    );
+  }
+  @Get("cardiovascular/reports/:reportId")
+  @Header("Cache-Control", "no-store")
+  cardiovascularReport(
+    @Param("reportId") reportId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularReport(
+      user.id,
+      reportId,
+      { type: "MEMBER", id: user.id },
+      r.requestId,
+    );
   }
   @Post("logout")
   @Header("Cache-Control", "no-store")

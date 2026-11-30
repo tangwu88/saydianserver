@@ -70,6 +70,7 @@ export class AccountDeletionWorker {
         await tx.reportCreditLedger.deleteMany({ where: { userId } });
         await tx.memberHealthReference.deleteMany({ where: { userId } });
         await tx.memberHealthAnalysis.deleteMany({ where: { userId } });
+        await tx.memberCardiovascularProfile.deleteMany({ where: { userId } });
         await tx.healthReport.deleteMany({ where: { userId } });
         await tx.healthMembership.deleteMany({ where: { userId } });
         await tx.healthProfile.deleteMany({ where: { userId } });

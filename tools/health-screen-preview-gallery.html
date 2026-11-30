@@ -246,6 +246,11 @@
     </header>
     <main>
       <h1>会员健康大屏</h1>
+      <section id="cardiovascular" hidden aria-labelledby="cardiovascular-heading">
+        <h2 id="cardiovascular-heading">心血管健康报告</h2>
+        <p>打开合成会员大屏，在右侧点「心血管健康报告」。风险年龄按正式公式计算，AI 报告使用本地模拟响应。</p>
+        <nav class="tools" id="cardiovascular-cases" aria-label="心血管预览场景"></nav>
+      </section>
       <p>选择年龄和性别，打开对应会员的大屏。</p>
       <div id="grid" class="grid" aria-label="选择预览会员"></div>
       <div class="actions">
@@ -315,6 +320,16 @@
           o.textContent = n + " · " + label;
           $("phone").append(o);
         };
+        for (const member of data.cardiovascular || []) {
+          $("cardiovascular").hidden = false;
+          const button = document.createElement("button");
+          button.className = "btn";
+          button.type = "button";
+          button.textContent = member.label;
+          button.onclick = () => staff("/admin/members/" + member.id + "/health-screen");
+          $("cardiovascular-cases").append(button);
+          selectPhone(member.mobile, member.label);
+        }
         for (const [i, key] of ["child", "teen", "adult", "senior"].entries()) {
           const members = data.people.filter((p) => p.stage === key);
           const card = document.createElement("article"),

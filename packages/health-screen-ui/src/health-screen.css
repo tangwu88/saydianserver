@@ -132,6 +132,28 @@
   gap: 8px;
   flex-shrink: 0;
 }
+.health-screen .cardiovascular-entry {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid #34728c;
+  border-radius: 8px;
+  background: #103b56;
+  color: #a5f3f6;
+  text-align: left;
+  font-weight: 650;
+}
+.cardiovascular-entry svg {
+  width: 17px;
+  height: 17px;
+}
+.cardiovascular-entry span:last-child {
+  margin-left: auto;
+}
 .screen-tools button,
 .screen-tools a {
   width: 37px;

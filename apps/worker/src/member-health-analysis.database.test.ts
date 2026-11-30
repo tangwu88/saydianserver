@@ -16,6 +16,11 @@ import {
   lockReportCredits,
   consumeAnalysisCredit,
   analysisConsent,
+  CARDIOVASCULAR_KIND,
+  CARDIOVASCULAR_SETTING,
+  CARDIOVASCULAR_TEMPLATE,
+  CARDIOVASCULAR_RISK_EVIDENCE,
+  assessCardiovascularRisk,
 } from "@saydian/health-domain";
 import { MemberHealthAnalysisWorker } from "./member-health-analysis-worker";
 import { OutboxWorker } from "./outbox-worker";
@@ -55,6 +60,16 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       });
     }
     const facts = a.finish(null, null, { age: 40, gender: "MALE" });
+    const risk = assessCardiovascularRisk({
+      evaluatedOn: facts.period.dates.at(-1)!,
+      age: 40, gender: "FEMALE", heightCm: 160, weightKg: 60,
+      answers: { smoking: false, diabetes: false, treated: false, priorCvd: false },
+      pressure: {
+        key: "reference:private", source: "reference", observedAt: new Date().toISOString(),
+        model: null, systolic: 125, diastolic: 78, readings: [],
+      },
+      restingConfirmed: false, unavailableSelection: false,
+    });
     const answer = {
       summary: [
         {
@@ -97,6 +112,7 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         MAINTENANCE_READ_ONLY: "false",
         BUSINESS_WRITES_PAUSED: "false",
         H5_DEMO_ENABLED: "false",
+        DEPLOYMENT_SITE: "cn",
         AI_API_KEY: "SYNTHETIC_NEVER_SENT",
         AI_MODEL: "qwen-plus",
         AI_BASE_URL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -219,7 +235,7 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
     });
-    async function enqueue() {
+    async function enqueue(cardiovascular = false) {
       return db.$transaction(async (tx) => {
         await lockReportCredits(tx, userId);
         const id = randomUUID();
@@ -238,6 +254,11 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
             evidenceIndex: [],
             scoreSnapshot: facts.score as unknown as Prisma.InputJsonValue,
             templateVersion: "worker-test",
+            ...(cardiovascular ? {
+              kind: CARDIOVASCULAR_KIND,
+              templateVersion: CARDIOVASCULAR_TEMPLATE,
+              cardiovascularSnapshot: { risk } as unknown as Prisma.InputJsonValue,
+            } : {}),
           },
         });
         await consumeAnalysisCredit(tx, userId, id);
@@ -268,6 +289,42 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       const body = String(fetchMock.mock.calls[0]![1].body);
       expect(body).not.toContain(userId);
       expect(body).not.toContain("SYNTHETIC WORKER");
+    });
+    it("processes cardiovascular evidence and refunds exactly once if its feature is withdrawn", async () => {
+      await db.appSetting.upsert({
+        where: { key: CARDIOVASCULAR_SETTING },
+        create: { key: CARDIOVASCULAR_SETTING, value: { enabled: true } },
+        update: { value: { enabled: true } },
+      });
+      const id = await enqueue(true);
+      const text = "结合采用的袖带血压理解本次估算";
+      const evidence = [CARDIOVASCULAR_RISK_EVIDENCE];
+      fetchMock.mockResolvedValueOnce(Response.json({
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
+          summary: [{ text, evidence }],
+          insights: [{ key: CARDIOVASCULAR_RISK_EVIDENCE, text, evidence }],
+          suggestions: [{ text: "保留同一测量条件下的记录", evidence }],
+          limitations: ["估算以现有记录和所选模型为依据"],
+        }) } }],
+      }));
+      await outbox.runOnce();
+      const report = await db.memberHealthAnalysis.findUniqueOrThrow({ where: { id } });
+      expect(report.status).toBe("READY");
+      const input = JSON.parse(JSON.parse(fetchMock.mock.calls[0]![1].body).messages[1].content);
+      expect(input.risk.key).toBe(CARDIOVASCULAR_RISK_EVIDENCE);
+      expect(JSON.stringify(input)).not.toContain("private");
+      expect(input).not.toHaveProperty("score");
+      const disabled = await enqueue(true);
+      await db.appSetting.update({
+        where: { key: CARDIOVASCULAR_SETTING }, data: { value: { enabled: false } },
+      });
+      await outbox.runOnce();
+      await worker.failPermanently(disabled);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect((await db.memberHealthAnalysis.findUniqueOrThrow({ where: { id: disabled } })).status).toBe("FAILED");
+      expect(await db.reportCreditLedger.count({
+        where: { idempotencyKey: `member-analysis-restore:${disabled}` },
+      })).toBe(1);
     });
     it("rechecks ownership before calling the provider and refunds once", async () => {
       const id = await enqueue();

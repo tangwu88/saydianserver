@@ -4,6 +4,7 @@ import {
   Get,
   Header,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -172,6 +173,84 @@ export class AdminHealthScreenController {
       r.requestId,
     );
   }
+  @Get(":memberId/cardiovascular/profile")
+  @Header("Cache-Control", "no-store")
+  cardiovascularProfile(
+    @Param("memberId") id: string,
+    @CurrentAdmin() a: Admin,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularProfile(
+      id,
+      { type: "ADMIN", id: a.id },
+      r.requestId,
+    );
+  }
+  @Patch(":memberId/cardiovascular/profile")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @AdminRoles(AdminRole.SUPER_ADMIN)
+  saveCardiovascularProfile(
+    @Param("memberId") id: string,
+    @Body() body: unknown,
+    @CurrentAdmin() a: Admin,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.saveCardiovascularProfile(
+      id,
+      body,
+      { type: "ADMIN", id: a.id },
+      r.requestId,
+    );
+  }
+  @Get(":memberId/cardiovascular/risk-age")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
+  cardiovascularRiskAge(
+    @Param("memberId") id: string,
+    @Query()
+    query: { days?: string; pressureKey?: string; restingConfirmed?: string },
+    @CurrentAdmin() a: Admin,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularRiskAge(
+      id,
+      query,
+      { type: "ADMIN", id: a.id },
+      r.requestId,
+    );
+  }
+  @Post(":memberId/cardiovascular/reports")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  generateCardiovascular(
+    @Param("memberId") id: string,
+    @Body() body: unknown,
+    @CurrentAdmin() a: Admin,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.generateCardiovascular(
+      id,
+      body,
+      { type: "ADMIN", id: a.id },
+      r.requestId,
+    );
+  }
+  @Get(":memberId/cardiovascular/reports/:reportId")
+  @Header("Cache-Control", "no-store")
+  cardiovascularReport(
+    @Param("memberId") id: string,
+    @Param("reportId") reportId: string,
+    @CurrentAdmin() a: Admin,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularReport(
+      id,
+      reportId,
+      { type: "ADMIN", id: a.id },
+      r.requestId,
+    );
+  }
   @Get(":memberId/analyses/:id")
   @Header("Cache-Control", "no-store")
   result(
@@ -235,6 +314,20 @@ export class HealthScoreRulesController {
   ) {
     return this.service.publish(
       id,
+      body,
+      { type: "ADMIN", id: a.id },
+      r.requestId,
+    );
+  }
+  @Post("cardiovascular-settings")
+  @AdminRoles(AdminRole.SUPER_ADMIN)
+  @Header("Cache-Control", "no-store")
+  cardiovascularSettings(
+    @Body() body: unknown,
+    @CurrentAdmin() a: Admin,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularSettings(
       body,
       { type: "ADMIN", id: a.id },
       r.requestId,

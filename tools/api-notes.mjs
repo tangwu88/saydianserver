@@ -85,9 +85,10 @@ export const notes = {
   "PartnerHealthScreenController.records": entry("所属会员大屏记录分页", "memberId；days、metric、cursor可选", "{items,nextCursor}；每页50；测量时间倒序；no-store", "逐次复核等级和归属；访问审计"),
   "PartnerHealthScreenController.generate": entry("申请或复用所属会员大屏分析", "{days,inputDigest:SHA256,requestKey:UUID}", "MemberAnalysisResult；事务扣次及Outbox；等价输入复用；no-store", "当前等级/归属、会员当前同意、报告次数及千问配置"),
   "PartnerHealthScreenController.result": entry("读取所属会员大屏分析", "memberId、id均UUID", "MemberAnalysisResult；READY才含正文；no-store", "重新检查等级、归属和授权；访问审计"),
-  "HealthScoreRulesController.list": entry("评分规则版本列表", "无", "{enabled,items}；最多100版", "SUPER_ADMIN/HEALTH_AUDITOR"),
+  "HealthScoreRulesController.list": entry("评分规则版本及大屏开关", "无", "{enabled,cardiovascularEnabled,items}。最多 100 版", "SUPER_ADMIN/HEALTH_AUDITOR"),
   "HealthScoreRulesController.save": entry("保存评分草稿", "{id?:UUID,rules?:HealthScoreRules}；缺省生成空阈值草稿", "规则版本；已发布不可改写", "SUPER_ADMIN；保存审计"),
   "HealthScoreRulesController.settings": entry("健康大屏开放开关", "{enabled:boolean}", "{enabled}；与规则发布独立", "SUPER_ADMIN；变更审计"),
+  "HealthScoreRulesController.cardiovascularSettings": entry("设置中国站心血管报告入口", "{enabled:boolean}", "{enabled}", "仅超级管理员。遵守业务维护开关，保留变更审计"),
   "HealthScoreRulesController.preview": entry("预览已保存规则", "id=规则UUID，days为7/30/90，选择memberId或sample=adult_sleep", "{preview:true,score}，合成样本不读取会员资料，no-store", "SUPER_ADMIN，预览写审计"),
   "HealthScoreRulesController.publish": entry("审核发布评分版本", "id=规则UUID；{reviewed:true,expectedUpdatedAt:ISO时间}", "规则版本；并发更新校验；旧版本转历史", "SUPER_ADMIN；发布审计"),
  "CycleController.changes": entry("本人周期增量记录", "owner=当前账号SHA256保护；cursor非负整数", "rows,cursor,hasMore,epoch；每页200；删除标记；no-store", "本人鉴权、独立周期表；不含关爱授权"),
@@ -656,6 +657,29 @@ for(const op of ["load","records","updates","generate","result","references","sa
 notes["OwnHealthScreenController.profileGate"]=entry("读取本人资料完整度","大屏会话","四项必填资料和缺项","仅本人");
 notes["OwnHealthScreenController.completeProfile"]=entry("保存本人资料","补全缺项或凭 expectedRevision 更新姓名、性别、生日、体重及可选身高","保存后重新检查必填项","仅本人");
 notes["OwnHealthScreenController.logout"]=entry("退出大屏","大屏专用会话","loggedOut","撤销本浏览器大屏凭证");
+for (const controller of ["AdminHealthScreenController", "PartnerHealthScreenController", "OwnHealthScreenController"]) {
+  const dependency = "中国站心血管报告开关、当前大屏访问及归属权限、审计";
+  notes[controller + ".cardiovascularProfile"] = entry(
+    "读取心血管风险资料", "无请求体", "CardiovascularProfile；四项资料、版本及编辑权限；no-store", dependency,
+  );
+  notes[controller + ".saveCardiovascularProfile"] = entry(
+    "保存心血管风险资料", "{answers:{smoking,diabetes,treated,priorCvd},expectedRevision}；答案为布尔值或 null",
+    "CardiovascularProfile；并发修改返回409", dependency + "；仅会员本人和超级管理员可修改",
+  );
+  notes[controller + ".cardiovascularRiskAge"] = entry(
+    "获取 Framingham 心血管风险年龄", "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true",
+    "CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store",
+    dependency + "；确定性计算，不调用模型",
+  );
+  notes[controller + ".generateCardiovascular"] = entry(
+    "生成或复用 AI 心血管报告", "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?}",
+    "CardiovascularReport；同摘要复用，失败返还；no-store", dependency + "；当前健康 AI 授权和报告次数",
+  );
+  notes[controller + ".cardiovascularReport"] = entry(
+    "查询 AI 心血管报告", "reportId=报告UUID", "CardiovascularReport；READY 才包含正文和证据；no-store",
+    dependency + "；读取前复核当前授权",
+  );
+}
 for(const [op,desc] of Object.entries({options:"查询大屏开放状态",session:"交换仅本人大屏的限时会话",qr:"创建三分钟微信扫码请求",result:"凭浏览器私密票据查询并一次领取会话",cancel:"取消未消费的扫码请求"}))notes["ScreenLoginController."+op]=entry(desc,"见字段契约","no-store","中国站，浏览器票据与扫码票据独立");
 notes["ScreenScanController.scan"]=entry("核对扫码登录请求","扫码票据","四位核对码、有效期","不提供会员资料");
 notes["ScreenScanController.approve"]=entry("手机端确认大屏登录","已登录会员、扫码票据","approved","限有效正式会员会话、一次确认");

@@ -318,6 +318,7 @@ model User {
   deletionRequests         AccountDeletionRequest[]
   healthProfile            HealthProfile?
   memberHealthAnalyses     MemberHealthAnalysis[]
+  cardiovascularProfile    MemberCardiovascularProfile?
   healthReferences         MemberHealthReference[]
   healthReports            HealthReport[]
   reportCredits            ReportCreditLedger[]
@@ -2568,32 +2569,44 @@ model MemberHealthReference {
   @@index([userId, updatedAt])
 }
 
+model MemberCardiovascularProfile {
+  userId    String   @id @db.Uuid
+  smoking   Boolean?
+  diabetes  Boolean?
+  treated   Boolean?
+  priorCvd  Boolean?
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 model MemberHealthAnalysis {
-  id                 String               @id @default(uuid()) @db.Uuid
-  userId             String               @db.Uuid
-  actorType          String
-  actorId            String               @db.Uuid
-  consentBypass      Boolean              @default(false)
-  consentSnapshot    String
-  requestKey         String               @unique
-  inputDigest        String
-  windowDays         Int
-  period             Json
-  facts              Json
-  evidenceIndex      Json
-  scoreSnapshot      Json
-  ruleVersion        Int?
-  templateVersion    String
-  status             String               @default("QUEUED")
-  content            Json?
-  aiModel            String?
-  generationAttempts Int                  @default(0)
-  failureReason      String?
-  generatedAt        DateTime?
-  createdAt          DateTime             @default(now())
-  updatedAt          DateTime             @updatedAt
-  user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  creditEntries      ReportCreditLedger[]
+  id                     String               @id @default(uuid()) @db.Uuid
+  userId                 String               @db.Uuid
+  kind                   String               @default("GENERAL")
+  actorType              String
+  actorId                String               @db.Uuid
+  consentBypass          Boolean              @default(false)
+  consentSnapshot        String
+  requestKey             String               @unique
+  inputDigest            String
+  windowDays             Int
+  period                 Json
+  facts                  Json
+  evidenceIndex          Json
+  scoreSnapshot          Json
+  cardiovascularSnapshot Json?
+  ruleVersion            Int?
+  templateVersion        String
+  status                 String               @default("QUEUED")
+  content                Json?
+  aiModel                String?
+  generationAttempts     Int                  @default(0)
+  failureReason          String?
+  generatedAt            DateTime?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+  user                   User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creditEntries          ReportCreditLedger[]
 
   @@index([userId, windowDays, createdAt])
   @@index([userId, inputDigest, status])

@@ -12,6 +12,7 @@ import {
   lockReportCredits,
   restoreAnalysisCredit,
   draftRules,
+  CARDIOVASCULAR_SETTING,
   type ScreenActor,
 } from "@saydian/health-domain";
 
@@ -916,6 +917,157 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       } finally {
         vi.stubEnv("BUSINESS_WRITES_PAUSED", "false");
       }
+    });
+    describe("cardiovascular assessment and reports", () => {
+      const questions = { smoking: false, diabetes: false, treated: false, priorCvd: false };
+      const self: ScreenActor = { type: "MEMBER", id: userId };
+      beforeAll(async () => {
+        await db.appSetting.create({ data: { key: CARDIOVASCULAR_SETTING, value: { enabled: true } } });
+      });
+
+      it("controls the report without changing the main screen, and requires an authorized China-site write", async () => {
+        const input = { enabled: false };
+        await expect(svc.cardiovascularSettings(input, auditor)).rejects.toMatchObject({ status: 403 });
+        vi.stubEnv("BUSINESS_WRITES_PAUSED", "true");
+        try {
+          await expect(svc.cardiovascularSettings(input, admin)).rejects.toMatchObject({ status: 409 });
+        } finally {
+          vi.stubEnv("BUSINESS_WRITES_PAUSED", "false");
+        }
+        vi.stubEnv("DEPLOYMENT_SITE", "us");
+        try {
+          expect((await svc.rules(admin)).cardiovascularEnabled).toBeNull();
+          await expect(svc.cardiovascularSettings(input, admin)).rejects.toMatchObject({ status: 404 });
+        } finally {
+          vi.stubEnv("DEPLOYMENT_SITE", "cn");
+        }
+        await svc.cardiovascularSettings(input, admin, "cardiovascular-setting-test");
+        expect(await svc.rules(auditor)).toMatchObject({ enabled: true, cardiovascularEnabled: false });
+        expect(await db.auditLog.count({
+          where: { requestId: "cardiovascular-setting-test", action: "MEMBER_CARDIOVASCULAR_SETTING_CHANGED" },
+        })).toBe(1);
+        await svc.cardiovascularSettings({ enabled: true }, admin);
+        expect((await svc.rules(admin)).cardiovascularEnabled).toBe(true);
+        expect((await db.appSetting.findUnique({ where: { key: CARDIOVASCULAR_SETTING } }))?.public).toBe(false);
+      });
+
+      it("requires risk inputs, allows trend-only analysis and applies profile permissions and revisions", async () => {
+        const trends = await svc.cardiovascularRiskAge(userId, { days: "30" }, partner);
+        expect(trends.risk.status).toBe("NEEDS_INPUT");
+        expect(trends.availability.canGenerate).toBe(true);
+        expect(trends.risk.riskAge).toBeNull();
+        await db.healthRecord.createMany({
+          data: [0, 1, 2].map((offset) => ({
+            userId: otherId, clientRecordId: randomUUID(), metric: "HEART_RATE",
+            observedAt: new Date(Date.now() - offset * 86400000), timezoneOffsetMinutes: 480,
+            values: { bpm: 74 }, unit: "bpm", quality: "VALID",
+            sourcePlatform: "android", sourceOrigin: "watch_history", sourceModel: "合成戒指",
+            sourceMetadata: { provenance: { timeBasis: "sdk" } },
+          })),
+        });
+        expect((await svc.cardiovascularRiskAge(otherId, {}, admin)).availability.canGenerate).toBe(true);
+        await expect(svc.cardiovascularProfile(otherId, partner)).rejects.toMatchObject({ status: 403 });
+        await expect(svc.cardiovascularRiskAge(otherId, {}, self)).rejects.toMatchObject({ status: 403 });
+        await expect(svc.cardiovascularProfile(userId, { type: "ADMIN", id: opsId })).rejects.toMatchObject({ status: 403 });
+        const profile = await svc.cardiovascularProfile(userId, self);
+        expect(profile.answers.priorCvd).toBeNull();
+        const body = { answers: questions, expectedRevision: profile.revision };
+        await expect(svc.saveCardiovascularProfile(userId, body, partner)).rejects.toMatchObject({ status: 403 });
+        await expect(svc.saveCardiovascularProfile(userId, body, auditor)).rejects.toMatchObject({ status: 403 });
+        expect((await svc.saveCardiovascularProfile(userId, body, self)).answers).toEqual(questions);
+        await expect(svc.saveCardiovascularProfile(userId, {
+          ...body, answers: { ...questions, smoking: true },
+        }, admin)).rejects.toMatchObject({ status: 409 });
+      });
+
+      it("selects eligible static readings across periods and excludes revoked, unsupported or unrelated devices", async () => {
+        await db.user.update({ where: { id: userId }, data: { heightCm: 170 } });
+        const day = new Date(Date.now() - 60 * 60_000);
+        const manual = await svc.saveReference(userId, {
+          metric: "BLOOD_PRESSURE", unit: "mmHg", measuredAt: day.toISOString(),
+          method: "BLOOD_PRESSURE_MONITOR", context: "RESTING",
+          values: { systolic: 135, diastolic: 80 }, requestKey: randomUUID(),
+        }, self);
+        const at = new Date(Date.now() - 1000);
+        const binding = await db.deviceBinding.create({
+          data: {
+            userId, model: "U19S", vendor: "Urion", displayName: "合成袖带设备",
+            hardwareKey: "qa-" + randomUUID(), boundAt: new Date(+at - 86400000),
+            capabilities: ["manual:blood_pressure"],
+          },
+        });
+        const watch = await db.healthRecord.create({
+          data: {
+            userId, clientRecordId: randomUUID(), metric: "BLOOD_PRESSURE",
+            observedAt: at, timezoneOffsetMinutes: 480,
+            unit: "mmHg", values: { systolic: 133, diastolic: 80 },
+            sourcePlatform: "android", sourceRawVersion: 1, sourceOrigin: "app_measurement",
+            sourceMeasurementSource: "wearable", sourceDeviceKey: binding.hardwareKey,
+            deviceBindingId: binding.id, sourceModel: "U19S", quality: "VALID",
+          },
+        });
+        await db.healthRecord.create({
+          data: {
+            userId, clientRecordId: randomUUID(), metric: "BLOOD_PRESSURE",
+            observedAt: at, timezoneOffsetMinutes: 480,
+            unit: "mmHg", values: { systolic: 180, diastolic: 100 },
+            sourcePlatform: "android", sourceRawVersion: 1, sourceOrigin: "app_measurement",
+            sourceMeasurementSource: "wearable", sourceDeviceKey: "unmatched",
+            sourceModel: "U19S", quality: "VALID",
+          },
+        });
+        const unconfirmed = await svc.cardiovascularRiskAge(userId, {}, admin);
+        expect(unconfirmed.risk.issues).toContain("resting_confirmation");
+        expect(unconfirmed.pressureOptions.some((p) => p.systolic === 180)).toBe(false);
+        const confirmed = await svc.cardiovascularRiskAge(userId, {
+          days: "7", pressureKey: "watch:" + watch.id, restingConfirmed: "true",
+        }, admin);
+        expect(confirmed.risk).toMatchObject({ status: "READY", pressure: { source: "cuff_watch", systolic: 133 } });
+        const manualQuery = { pressureKey: "reference:" + manual.id };
+        const seven = await svc.cardiovascularRiskAge(userId, { ...manualQuery, days: "7" }, admin);
+        const ninety = await svc.cardiovascularRiskAge(userId, { ...manualQuery, days: "90" }, admin);
+        expect(seven.risk).toEqual(ninety.risk);
+        expect(seven.inputDigest).not.toBe(ninety.inputDigest);
+        await svc.voidReference(userId, manual.id, { reason: "合成验收撤销记录" }, self);
+        expect((await svc.cardiovascularRiskAge(userId, manualQuery, admin)).risk.issues).toContain("pressure_unavailable");
+      });
+
+      it("reuses jobs under a shared credit lock, retains snapshots and protects current authorization", async () => {
+        const view = await svc.cardiovascularRiskAge(userId, { days: "7" }, partner);
+        const makeRequest = () => ({ days: 7, inputDigest: view.inputDigest, requestKey: randomUUID() });
+        const results = await Promise.all(Array.from({ length: 4 }, () =>
+          svc.generateCardiovascular(userId, makeRequest(), partner)));
+        const reportId = results[0]!.id;
+        expect(new Set(results.map((result) => result.id)).size).toBe(1);
+        expect(await db.reportCreditLedger.count({ where: { memberHealthAnalysisId: reportId, type: "CONSUME" } })).toBe(1);
+        expect(await db.outboxEvent.count({ where: { aggregateId: reportId } })).toBe(1);
+        expect((await svc.load(userId, 7, partner)).analysis?.id).not.toBe(reportId);
+        await expect(svc.result(userId, reportId, partner)).rejects.toMatchObject({ status: 404 });
+
+        const before = await svc.cardiovascularProfile(userId, self);
+        await svc.saveCardiovascularProfile(userId, { answers: { ...questions, priorCvd: true }, expectedRevision: before.revision }, self);
+        const stale = await svc.cardiovascularRiskAge(userId, {}, partner);
+        expect(stale).toMatchObject({ risk: { status: "NOT_APPLICABLE" }, reportStale: true });
+        expect(stale.report?.risk).toEqual(view.risk);
+        await expect(svc.generateCardiovascular(userId, makeRequest(), partner)).rejects.toMatchObject({ status: 409 });
+
+        await db.user.update({ where: { id: userId }, data: { partnerId: otherPartnerId } });
+        try {
+          await expect(svc.cardiovascularReport(userId, reportId, partner)).rejects.toMatchObject({ status: 403 });
+        } finally {
+          await db.user.update({ where: { id: userId }, data: { partnerId } });
+        }
+        await db.healthProfile.update({ where: { userId }, data: { analysisConsentWithdrawn: new Date() } });
+        try {
+          expect((await svc.cardiovascularRiskAge(userId, {}, partner)).report).toBeNull();
+          await expect(svc.cardiovascularReport(userId, reportId, partner)).rejects.toMatchObject({ status: 403 });
+        } finally {
+          await db.healthProfile.update({ where: { userId }, data: { analysisConsentWithdrawn: null } });
+        }
+        await db.appSetting.update({ where: { key: CARDIOVASCULAR_SETTING }, data: { value: { enabled: false } } });
+        await expect(svc.cardiovascularRiskAge(userId, {}, partner)).rejects.toMatchObject({ status: 404 });
+        expect((await svc.load(userId, 7, partner)).cardiovascularEnabled).toBe(false);
+      });
     });
   },
 );

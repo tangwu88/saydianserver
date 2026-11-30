@@ -5,6 +5,7 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { seedCardiovascularFixtures } from "./health-screen-cardio-fixtures.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), ".."),
   fixtures = join(root, "artifacts/health-screen-profile-access");
 const api = "http://127.0.0.1:18097",
@@ -183,6 +184,7 @@ await db.integrationConfig.upsert({
   update: { state: "CONFIGURED", publicConfig: config },
   create: { key: "sms_global", state: "CONFIGURED", publicConfig: config },
 });
+const cardiovascular = await seedCardiovascularFixtures(db, partner.id);
 await db.$disconnect();
 const gallery = await readFile(
   join(root, "tools/health-screen-preview-gallery.html"),
@@ -216,7 +218,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url, origin),
       path = decodeURIComponent(url.pathname);
     if (path === "/") return send(200, gallery, mime[".html"]);
-    if (path === "/preview/people") return send(200, { people, missing });
+    if (path === "/preview/people") return send(200, { people, missing, cardiovascular });
     if (path === "/preview/staff" && req.method === "POST") {
       if (
         req.headers.origin !== origin ||
@@ -232,7 +234,7 @@ const server = createServer(async (req, res) => {
       if (!result.ok || !body.data?.token) return send(403, {});
       return send(200, { token: body.data.token });
     }
-    if (/^\/preview\/inbox\/790[1-9]$/.test(path)) {
+    if (/^\/preview\/inbox\/79(?:0[1-9]|1[0-3])$/.test(path)) {
       const value = await readFile(
         join(fixtures, "inbox", path.slice(-4) + ".json"),
         "utf8",

@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { ScreenAccumulator, screenPeriod } from "@saydian/health-domain";
+import { FRAMINGHAM_BMI, type CardiovascularRisk } from "@saydian/app-contracts";
+import { CARDIOVASCULAR_RISK_EVIDENCE, ScreenAccumulator, screenPeriod } from "@saydian/health-domain";
 import {
   analysisProviderFacts,
+  cardiovascularProviderFacts,
   validateAnalysisContent,
 } from "./member-health-analysis-worker";
 const now = new Date("2026-11-07T01:00:00Z"),
@@ -34,6 +36,24 @@ const content = {
   ],
   suggestions: [{ text: "请继续按设备说明记录", evidence: ["heart_rate"] }],
   limitations: ["AI生成的健康管理参考，非临床诊断"],
+};
+const risk: CardiovascularRisk = {
+  model: FRAMINGHAM_BMI.id,
+  status: "READY",
+  evaluatedOn: "2026-11-07",
+  actualAge: 45,
+  sex: "MALE",
+  bmi: 25.4,
+  issues: [],
+  riskAge: { kind: "estimate", years: 48.6 },
+  risk10yPercent: 7.7254411562,
+  pressure: {
+    key: "reference:private-id",
+    model: null,
+    source: "reference",
+    observedAt: now.toISOString(),
+    systolic: 135, diastolic: 81, readings: [],
+  },
 };
 describe("member health analysis provider boundary", () => {
   it("sends aggregate-only facts without record IDs, device names or arbitrary metadata", () => {
@@ -165,5 +185,27 @@ describe("member health analysis provider boundary", () => {
         facts,
       ),
     ).toThrow();
+  });
+  it("uses only usable trend statistics and risk facts selected by the server", () => {
+    const payload = cardiovascularProviderFacts(facts, risk);
+    expect(JSON.stringify(payload)).not.toContain("private-");
+    expect(payload).not.toHaveProperty("score");
+    expect(payload.metrics[0]?.average).toBeNull();
+    expect(payload.risk).toMatchObject({ risk10yPercent: 7.7254411562, pressure: { systolic: 135 } });
+    expect(cardiovascularProviderFacts(facts, { ...risk, status: "NOT_APPLICABLE" }).risk)
+      .toEqual({ status: "NOT_APPLICABLE" });
+  });
+  it("validates risk evidence and rejects model-generated ages or probabilities", () => {
+    const advice = {
+      ...content,
+      summary: [{ text: "估算风险需结合本次血压来源理解", evidence: [CARDIOVASCULAR_RISK_EVIDENCE] }],
+    };
+    expect(validateAnalysisContent(advice, facts, risk)).toEqual(advice);
+    expect(() => validateAnalysisContent(advice, facts, { ...risk, status: "NEEDS_INPUT" })).toThrow();
+    for (const text of ["你的风险年龄为七十岁", "患病概率 10%", "建议自行加药"]) {
+      expect(() => validateAnalysisContent({
+        ...advice, summary: [{ ...advice.summary[0]!, text }],
+      }, facts, risk)).toThrow();
+    }
   });
 });

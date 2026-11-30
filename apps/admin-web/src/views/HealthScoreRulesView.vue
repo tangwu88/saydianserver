@@ -16,6 +16,8 @@ import type {
 import { api, getAdminRoles, responseData, readableError } from "../api";
 const items = ref<HealthScoreRuleVersion[]>([]),
   enabled = ref(false),
+  cardiovascularEnabled = ref<boolean | null>(null),
+  savingCardiovascular = ref(false),
   busy = ref(false),
   error = ref(""),
   editor = ref<HealthScoreRuleVersion | null>(null),
@@ -71,10 +73,12 @@ async function load() {
   try {
     const result = responseData<{
       enabled: boolean;
+      cardiovascularEnabled: boolean | null;
       items: HealthScoreRuleVersion[];
     }>(await api.get("/health-score-rules"));
     items.value = result.items;
     enabled.value = result.enabled;
+    cardiovascularEnabled.value = result.cardiovascularEnabled ?? null;
   } catch (e) {
     error.value = readableError(e);
   } finally {
@@ -171,6 +175,31 @@ async function toggle() {
     error.value = readableError(e);
   }
 }
+async function toggleCardiovascular() {
+  if (cardiovascularEnabled.value === null || savingCardiovascular.value) return;
+  const next = !cardiovascularEnabled.value;
+  try {
+    await ElMessageBox.confirm(
+      next
+        ? "开放后，当前有权访问会员健康大屏的用户可查看相应的心血管报告。"
+        : "关闭后，心血管报告入口将暂时隐藏。",
+      next ? "开放心血管报告" : "关闭心血管报告",
+    );
+  } catch {
+    return;
+  }
+  savingCardiovascular.value = true;
+  error.value = "";
+  try {
+    cardiovascularEnabled.value = responseData<{ enabled: boolean }>(
+      await api.post("/health-score-rules/cardiovascular-settings", { enabled: next }),
+    ).enabled;
+  } catch (e) {
+    error.value = readableError(e);
+  } finally {
+    savingCardiovascular.value = false;
+  }
+}
 function previewValue(item: HealthScoreResult["items"][number]) {
   if (item.value === null) return "—";
   if (item.key === "sleep_minutes") return `${Number((item.value / 60).toFixed(2))} 小时`;
@@ -220,7 +249,16 @@ onMounted(load);
         ><el-button v-if="writable" @click="toggle">{{
           enabled ? "关闭大屏" : "开放大屏"
         }}</el-button
-        ><el-button
+        >
+        <template v-if="cardiovascularEnabled !== null">
+          <el-tag :type="cardiovascularEnabled ? 'success' : 'info'">
+            心血管报告{{ cardiovascularEnabled ? "已开放" : "未开放" }}
+          </el-tag>
+          <el-button v-if="writable" :loading="savingCardiovascular" @click="toggleCardiovascular">
+            {{ cardiovascularEnabled ? "关闭心血管报告" : "开放心血管报告" }}
+          </el-button>
+        </template>
+        <el-button
           v-if="writable"
           type="primary"
           :disabled="busy"

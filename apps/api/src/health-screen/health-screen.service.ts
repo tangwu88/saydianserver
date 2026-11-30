@@ -18,6 +18,7 @@ import {
   type ScreenProfile,
   type HealthScreenMeasurementUpdate,
   type HealthScreenUpdates,
+  type CardiovascularView,
   healthMetricLabel,
   HEALTH_REFERENCE_DEFINITIONS,
   HEALTH_REFERENCE_CONTEXTS,
@@ -50,10 +51,26 @@ import {
   validScreenName,
   validScreenBirthday,
   validScreenWeight,
+  cardiovascularEnabled,
+  CARDIOVASCULAR_KIND,
+  CARDIOVASCULAR_SETTING,
+  CARDIOVASCULAR_TEMPLATE,
 } from "@saydian/health-domain";
 import { PrismaService } from "../common/prisma.service";
 import { IntegrationSecretsService } from "../common/integration-secrets.service";
+import {
+  requireCardiovascular,
+  cardiovascularProfileView,
+  parseCardiovascularProfile,
+  cardiovascularSelection,
+  cardiovascularAssessment,
+  cardiovascularTrendRecord,
+  prepareCardiovascularReport,
+  serializeCardiovascularReport,
+} from "./cardiovascular";
 const TEMPLATE = "member-health-screen-v4-profile-score";
+const GENERAL_ANALYSIS = "GENERAL";
+type AnalysisKind = typeof GENERAL_ANALYSIS | typeof CARDIOVASCULAR_KIND;
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 const uuid = (id: string) => {
   if (
@@ -347,16 +364,18 @@ export class HealthScreenService {
     tx: Prisma.TransactionClient,
     member: Awaited<ReturnType<typeof authorizeScreen>>["member"],
     days: HealthScreenDays,
-    override?: { rules: HealthScoreRules; version: number },
+    override?: { rules: HealthScoreRules; version: number } | null,
   ) {
     const now = new Date(),
       period = screenPeriod(days, member.healthProfile?.timezone, now);
     const rule =
-      override ||
-      (await tx.healthScoreRuleVersion.findFirst({
-        where: { status: "PUBLISHED" },
-        orderBy: { version: "desc" },
-      }));
+      override === null
+        ? null
+        : (override ??
+          (await tx.healthScoreRuleVersion.findFirst({
+            where: { status: "PUBLISHED" },
+            orderBy: { version: "desc" },
+          })));
     const accumulator = new ScreenAccumulator(period);
     let cursor: string | undefined;
     for (;;) {
@@ -366,7 +385,10 @@ export class HealthScreenService {
         take: 1000,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
-      for (const row of rows) accumulator.add(row);
+      for (const row of rows)
+        accumulator.add(
+          override === null ? cardiovascularTrendRecord(row) : row,
+        );
       if (rows.length < 1000) break;
       cursor = rows.at(-1)!.id;
     }
@@ -411,6 +433,7 @@ export class HealthScreenService {
     bypass: boolean,
     facts: { coverageDays: number; series: unknown[] },
     covered = false,
+    cardiovascular?: { riskReady: boolean },
   ) {
     const reasons: string[] = [];
     let consent: string | null = null;
@@ -423,8 +446,15 @@ export class HealthScreenService {
     const credits = await availableAnalysisCredits(tx, userId);
     if (!bypass && !covered && credits < 1)
       reasons.push("没有可用的健康报告次数");
-    if (facts.coverageDays < 3 || !facts.series.length)
-      reasons.push("至少需要3天可查看的指标记录；待核实数据仅作描述，不作评估");
+    if (
+      !cardiovascular?.riskReady &&
+      (facts.coverageDays < 3 || !facts.series.length)
+    )
+      reasons.push(
+        cardiovascular
+          ? "完成风险评估，或至少提供3天可用于分析的相关测量记录"
+          : "至少需要3天可查看的指标记录；待核实数据仅作描述，不作评估",
+      );
     if (
       businessWritesPaused(process.env) ||
       !healthReportWorkerEnabled(process.env)
@@ -479,6 +509,7 @@ export class HealthScreenService {
             ? await tx.memberHealthAnalysis.findFirst({
                 where: {
                   userId: memberId,
+                  kind: GENERAL_ANALYSIS,
                   windowDays: days,
                   consentSnapshot: consent,
                   consentBypass: bypass,
@@ -517,8 +548,180 @@ export class HealthScreenService {
             },
             analysis: latest ? serializeAnalysis(latest) : null,
             analysisStale: !!latest && latest.inputDigest !== facts.dataDigest,
+            cardiovascularEnabled: await cardiovascularEnabled(tx),
             availability: publicAvailability,
             fetchedAt: new Date().toISOString(),
+          };
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+          timeout: 45000,
+        },
+      );
+    });
+  }
+  async cardiovascularProfile(
+    memberId: string,
+    actor: ScreenActor,
+    requestId?: string,
+  ) {
+    return this.handle(() =>
+      this.prisma.$transaction(async (tx) => {
+        const access = await authorizeScreen(tx, actor, uuid(memberId), true);
+        await requireCardiovascular(tx);
+        const row = await tx.memberCardiovascularProfile.findUnique({
+          where: { userId: memberId },
+        });
+        await this.audit(
+          tx,
+          actor,
+          memberId,
+          "MEMBER_CARDIOVASCULAR_PROFILE_READ",
+          requestId,
+        );
+        return cardiovascularProfileView(
+          memberId,
+          row,
+          access.bypass || actor.type === "MEMBER",
+        );
+      }),
+    );
+  }
+  async saveCardiovascularProfile(
+    memberId: string,
+    input: unknown,
+    actor: ScreenActor,
+    requestId?: string,
+  ) {
+    return this.handle(async () => {
+      uuid(memberId);
+      const { answers, expectedRevision } = parseCardiovascularProfile(input);
+      if (businessWritesPaused(process.env))
+        throw new HealthScreenError("writes_paused", "当前暂停资料录入");
+      return this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id=${memberId}::uuid FOR UPDATE`;
+        const access = await authorizeScreen(tx, actor, memberId, true);
+        await requireCardiovascular(tx);
+        if (!access.bypass && actor.type !== "MEMBER")
+          throw new HealthScreenError(
+            "forbidden",
+            "请由会员本人或总管理员修改风险资料",
+          );
+        const row = await tx.memberCardiovascularProfile.findUnique({
+          where: { userId: memberId },
+        });
+        const current = cardiovascularProfileView(memberId, row, true);
+        if (
+          Object.keys(answers).every(
+            (key) =>
+              answers[key as keyof typeof answers] ===
+              current.answers[key as keyof typeof answers],
+          )
+        )
+          return current;
+        if (expectedRevision !== current.revision)
+          throw new HealthScreenError(
+            "cardiovascular_profile_changed",
+            "风险资料已更新，请重新载入",
+            409,
+          );
+        const result = await tx.memberCardiovascularProfile.upsert({
+          where: { userId: memberId },
+          create: { ...answers, userId: memberId },
+          update: answers,
+        });
+        await this.audit(
+          tx,
+          actor,
+          memberId,
+          "MEMBER_CARDIOVASCULAR_PROFILE_UPDATED",
+          requestId,
+        );
+        return cardiovascularProfileView(memberId, result, true);
+      });
+    });
+  }
+  async cardiovascularRiskAge(
+    memberId: string,
+    input: { days?: string; pressureKey?: string; restingConfirmed?: string },
+    actor: ScreenActor,
+    requestId?: string,
+  ): Promise<CardiovascularView> {
+    return this.handle(async () => {
+      uuid(memberId);
+      const days = parseDays(input.days);
+      const selection = cardiovascularSelection(input);
+      return this.prisma.$transaction(
+        async (tx) => {
+          const { member, bypass } = await authorizeScreen(
+            tx,
+            actor,
+            memberId,
+            true,
+          );
+          await requireCardiovascular(tx);
+          const assessment = await cardiovascularAssessment(
+            tx,
+            member,
+            selection,
+          );
+          const base = await this.aggregate(tx, member, days, null);
+          const { facts } = prepareCardiovascularReport(base.facts, assessment);
+          const risk = assessment.snapshot.risk;
+          const consent = await analysisConsent(tx, memberId, bypass).catch(
+            (error: unknown) => {
+              if (error instanceof HealthScreenError) return null;
+              throw error;
+            },
+          );
+          let latest: MemberHealthAnalysis | null = null;
+          if (consent) {
+            const where = {
+              userId: memberId,
+              kind: CARDIOVASCULAR_KIND,
+              windowDays: days,
+              consentSnapshot: consent,
+              consentBypass: bypass,
+            };
+            latest =
+              (await tx.memberHealthAnalysis.findFirst({
+                where: {
+                  ...where,
+                  inputDigest: facts.dataDigest,
+                  status: { in: ["READY", "GENERATING", "QUEUED"] },
+                },
+                orderBy: { createdAt: "desc" },
+              })) ??
+              (await tx.memberHealthAnalysis.findFirst({
+                where: { ...where, status: { not: "REVOKED" } },
+                orderBy: { createdAt: "desc" },
+              }));
+          }
+          const { consent: _consent, ...availability } =
+            await this.availability(
+              tx,
+              memberId,
+              bypass,
+              facts,
+              latest?.inputDigest === facts.dataDigest &&
+                ["READY", "GENERATING", "QUEUED"].includes(latest.status),
+              { riskReady: risk.status === "READY" },
+            );
+          await this.audit(
+            tx,
+            actor,
+            memberId,
+            "MEMBER_CARDIOVASCULAR_RISK_READ",
+            requestId,
+            { days, model: risk.model },
+          );
+          return {
+            risk,
+            pressureOptions: assessment.pressureOptions,
+            inputDigest: facts.dataDigest,
+            report: latest ? serializeCardiovascularReport(latest) : null,
+            reportStale: !!latest && latest.inputDigest !== facts.dataDigest,
+            availability,
           };
         },
         {
@@ -969,57 +1172,91 @@ export class HealthScreenService {
     actor: ScreenActor,
     requestId?: string,
   ) {
+    return serializeAnalysis(
+      await this.requestAnalysis(
+        memberId,
+        input,
+        actor,
+        requestId,
+        GENERAL_ANALYSIS,
+      ),
+    );
+  }
+  async generateCardiovascular(
+    memberId: string,
+    input: unknown,
+    actor: ScreenActor,
+    requestId?: string,
+  ) {
+    return serializeCardiovascularReport(
+      await this.requestAnalysis(
+        memberId,
+        input,
+        actor,
+        requestId,
+        CARDIOVASCULAR_KIND,
+      ),
+    );
+  }
+  private async checkAnalysisProvider(tx: Prisma.TransactionClient) {
+    // Validate local configuration before any debit; never probe the provider here.
+    const secrets = await this.secrets.resolve("ai", {
+      apiKey: "AI_API_KEY",
+      baseUrl: "AI_BASE_URL",
+      model: "AI_MODEL",
+    });
+    const config = await tx.integrationConfig.findUnique({
+      where: { key: "ai" },
+    });
+    const pub = object(config?.publicConfig);
+    if (
+      !secrets.apiKey ||
+      !healthScreenQwenEndpoint(pub.baseUrl || secrets.baseUrl) ||
+      !String(pub.model || secrets.model || "").startsWith("qwen")
+    )
+      throw new HealthScreenError(
+        "ai_unconfigured",
+        "AI 服务凭据尚未完整配置",
+        409,
+      );
+  }
+  private async requestAnalysis(
+    memberId: string,
+    input: unknown,
+    actor: ScreenActor,
+    requestId: string | undefined,
+    kind: AnalysisKind,
+  ) {
     return this.handle(async () => {
       uuid(memberId);
       const body = object(input),
         days = parseDays(body.days);
+      const selection =
+        kind === CARDIOVASCULAR_KIND ? cardiovascularSelection(body) : null;
       uuid(String(body.requestKey || ""));
       if (
         typeof body.inputDigest !== "string" ||
         !/^[a-f0-9]{64}$/.test(body.inputDigest)
       )
         throw new HealthScreenError("invalid_digest", "请先加载会员数据", 400);
-      // Validate locally configured credentials before any debit; never probe the provider here.
-      const secrets = await this.secrets.resolve("ai", {
-        apiKey: "AI_API_KEY",
-        baseUrl: "AI_BASE_URL",
-        model: "AI_MODEL",
-      });
-      const config = await this.prisma.integrationConfig.findUnique({
-        where: { key: "ai" },
-      });
-      const pub = object(config?.publicConfig);
-      try {
-        const u = new URL(String(pub.baseUrl || secrets.baseUrl || ""));
-        if (
-          !secrets.apiKey ||
-          !healthScreenQwenEndpoint(u.href) ||
-          !String(pub.model || secrets.model || "").startsWith("qwen")
-        )
-          throw Error();
-      } catch {
-        throw new HealthScreenError(
-          "ai_unconfigured",
-          "AI 服务凭据尚未完整配置",
-          409,
-        );
-      }
       return this.prisma.$transaction(
         async (tx) => {
           await lockReportCredits(tx, memberId);
           const { member, bypass } = await authorizeScreen(
-              tx,
-              actor,
-              memberId,
-              true,
-            ),
-            consent = await analysisConsent(tx, memberId, bypass, true);
+            tx,
+            actor,
+            memberId,
+            true,
+          );
+          if (selection) await requireCardiovascular(tx);
+          const consent = await analysisConsent(tx, memberId, bypass, true);
           const previous = await tx.memberHealthAnalysis.findUnique({
             where: { requestKey: body.requestKey },
           });
           if (previous) {
             if (
               previous.userId !== memberId ||
+              previous.kind !== kind ||
               previous.actorId !== actor.id ||
               previous.actorType !== actor.type ||
               previous.inputDigest !== body.inputDigest ||
@@ -1044,22 +1281,33 @@ export class HealthScreenService {
               requestId,
               { analysisId: previous.id },
             );
-            return serializeAnalysis(previous);
+            return previous;
           }
-          const { facts, evidenceIndex } = await this.aggregate(
+          const base = await this.aggregate(
             tx,
             member,
             days,
+            selection ? null : undefined,
           );
+          const assessment = selection
+            ? await cardiovascularAssessment(tx, member, selection)
+            : null;
+          const specialty = assessment
+            ? prepareCardiovascularReport(base.facts, assessment)
+            : null;
+          const facts = specialty?.facts ?? base.facts;
           if (facts.dataDigest !== body.inputDigest)
             throw new HealthScreenError(
               "data_changed",
-              "会员数据或评分规则已更新，请刷新后重新分析",
+              selection
+                ? "风险资料、血压或趋势已更新，请刷新后重新分析"
+                : "会员数据或评分规则已更新，请刷新后重新分析",
               409,
             );
           const existing = await tx.memberHealthAnalysis.findFirst({
             where: {
               userId: memberId,
+              kind,
               inputDigest: facts.dataDigest,
               consentSnapshot: consent,
               consentBypass: bypass,
@@ -1067,19 +1315,6 @@ export class HealthScreenService {
             },
             orderBy: { createdAt: "desc" },
           });
-          const available = await this.availability(
-            tx,
-            memberId,
-            bypass,
-            facts,
-            !!existing,
-          );
-          if (!available.canGenerate)
-            throw new HealthScreenError(
-              "analysis_unavailable",
-              available.reasons.join("；"),
-              409,
-            );
           if (existing) {
             await this.audit(
               tx,
@@ -1089,13 +1324,31 @@ export class HealthScreenService {
               requestId,
               { analysisId: existing.id },
             );
-            return serializeAnalysis(existing);
+            return existing;
           }
+          const available = await this.availability(
+            tx,
+            memberId,
+            bypass,
+            facts,
+            false,
+            assessment
+              ? { riskReady: assessment.snapshot.risk.status === "READY" }
+              : undefined,
+          );
+          if (!available.canGenerate)
+            throw new HealthScreenError(
+              "analysis_unavailable",
+              available.reasons.join("；"),
+              409,
+            );
+          await this.checkAnalysisProvider(tx);
           const id = randomUUID();
           const result = await tx.memberHealthAnalysis.create({
             data: {
               id,
               userId: memberId,
+              kind,
               actorType: actor.type,
               actorId: actor.id,
               consentBypass: bypass,
@@ -1105,16 +1358,19 @@ export class HealthScreenService {
               windowDays: days,
               period: json(facts.period),
               facts: json(facts),
-              evidenceIndex: json(evidenceIndex),
+              evidenceIndex: json(specialty?.evidence ?? base.evidenceIndex),
               scoreSnapshot: json(facts.score),
               ruleVersion: facts.score.version,
-              templateVersion: TEMPLATE,
+              templateVersion: specialty ? CARDIOVASCULAR_TEMPLATE : TEMPLATE,
+              ...(assessment
+                ? { cardiovascularSnapshot: json(assessment.snapshot) }
+                : {}),
             },
           });
           if (!bypass) await consumeAnalysisCredit(tx, memberId, id);
           await tx.outboxEvent.create({
             data: {
-              eventId: `member-health-analysis:${id}`,
+              eventId: `${specialty ? "member-cardiovascular-analysis" : "member-health-analysis"}:${id}`,
               eventType: "member_health_analysis_generate",
               aggregateType: "member_health_analysis",
               aggregateId: id,
@@ -1132,10 +1388,11 @@ export class HealthScreenService {
               consentBypass: bypass,
               creditBypass: bypass,
               days,
+              kind,
               ruleVersion: facts.score.version,
             },
           );
-          return serializeAnalysis(result);
+          return result;
         },
         { timeout: 60000 },
       );
@@ -1147,16 +1404,45 @@ export class HealthScreenService {
     actor: ScreenActor,
     requestId?: string,
   ) {
+    return serializeAnalysis(
+      await this.readAnalysis(memberId, id, actor, requestId, GENERAL_ANALYSIS),
+    );
+  }
+  async cardiovascularReport(
+    memberId: string,
+    id: string,
+    actor: ScreenActor,
+    requestId?: string,
+  ) {
+    return serializeCardiovascularReport(
+      await this.readAnalysis(
+        memberId,
+        id,
+        actor,
+        requestId,
+        CARDIOVASCULAR_KIND,
+      ),
+    );
+  }
+  private async readAnalysis(
+    memberId: string,
+    id: string,
+    actor: ScreenActor,
+    requestId: string | undefined,
+    kind: AnalysisKind,
+  ) {
     return this.handle(async () => {
       uuid(memberId);
       uuid(id);
       return this.prisma.$transaction(async (tx) => {
-        const { bypass } = await authorizeScreen(tx, actor, memberId, true),
-          consent = await analysisConsent(tx, memberId, bypass);
+        const { bypass } = await authorizeScreen(tx, actor, memberId, true);
+        if (kind === CARDIOVASCULAR_KIND) await requireCardiovascular(tx);
+        const consent = await analysisConsent(tx, memberId, bypass);
         const result = await tx.memberHealthAnalysis.findFirst({
           where: {
             id,
             userId: memberId,
+            kind,
             consentSnapshot: consent,
             consentBypass: bypass,
           },
@@ -1173,9 +1459,9 @@ export class HealthScreenService {
           memberId,
           "MEMBER_HEALTH_ANALYSIS_READ",
           requestId,
-          { analysisId: id },
+          { analysisId: id, kind },
         );
-        return serializeAnalysis(result);
+        return result;
       });
     });
   }
@@ -1184,6 +1470,10 @@ export class HealthScreenService {
       await this.ruleAdmin(actor, false);
       return {
         enabled: await screenEnabled(this.prisma),
+        cardiovascularEnabled:
+          process.env.DEPLOYMENT_SITE === "us"
+            ? null
+            : await cardiovascularEnabled(this.prisma),
         items: await this.prisma.healthScoreRuleVersion.findMany({
           orderBy: { version: "desc" },
           take: 100,
@@ -1351,16 +1641,32 @@ export class HealthScreenService {
     });
   }
   async settings(input: unknown, actor: ScreenActor, requestId?: string) {
+    return this.saveScreenSetting(input, actor, requestId, "member_health_screen");
+  }
+  async cardiovascularSettings(input: unknown, actor: ScreenActor, requestId?: string) {
+    return this.saveScreenSetting(input, actor, requestId, CARDIOVASCULAR_SETTING);
+  }
+  private async saveScreenSetting(
+    input: unknown,
+    actor: ScreenActor,
+    requestId: string | undefined,
+    setting: "member_health_screen" | typeof CARDIOVASCULAR_SETTING,
+  ) {
     return this.handle(async () => {
       const enabled = object(input).enabled;
       if (typeof enabled !== "boolean")
         throw new HealthScreenError("invalid_input", "请选择开放状态", 400);
+      const isCardiovascular = setting === CARDIOVASCULAR_SETTING;
       return this.prisma.$transaction(async (tx) => {
         await this.ruleAdmin(actor, true, tx);
+        if (isCardiovascular && process.env.DEPLOYMENT_SITE === "us")
+          throw new HealthScreenError("cardiovascular_disabled", "此站点暂未开放心血管报告", 404);
+        if (isCardiovascular && businessWritesPaused(process.env))
+          throw new HealthScreenError("writes_paused", "当前暂停修改心血管报告开放状态", 409);
         await tx.appSetting.upsert({
-          where: { key: "member_health_screen" },
+          where: { key: setting },
           create: {
-            key: "member_health_screen",
+            key: setting,
             value: { enabled },
             public: false,
           },
@@ -1369,8 +1675,10 @@ export class HealthScreenService {
         await this.audit(
           tx,
           actor,
-          "member_health_screen",
-          "MEMBER_HEALTH_SCREEN_SETTING_CHANGED",
+          setting,
+          isCardiovascular
+            ? "MEMBER_CARDIOVASCULAR_SETTING_CHANGED"
+            : "MEMBER_HEALTH_SCREEN_SETTING_CHANGED",
           requestId,
           { enabled },
         );

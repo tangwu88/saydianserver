@@ -4,6 +4,7 @@ import {
   Get,
   Header,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -150,6 +151,83 @@ export class PartnerHealthScreenController {
       id,
       body,
       { type: "PARTNER", id: p.id },
+      r.requestId,
+    );
+  }
+  @Get("members/:memberId/health-analysis/cardiovascular/profile")
+  @Header("Cache-Control", "no-store")
+  cardiovascularProfile(
+    @Param("memberId") id: string,
+    @CurrentPartner() a: Partner,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularProfile(
+      id,
+      { type: "PARTNER", id: a.id },
+      r.requestId,
+    );
+  }
+  @Patch("members/:memberId/health-analysis/cardiovascular/profile")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  saveCardiovascularProfile(
+    @Param("memberId") id: string,
+    @Body() body: unknown,
+    @CurrentPartner() a: Partner,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.saveCardiovascularProfile(
+      id,
+      body,
+      { type: "PARTNER", id: a.id },
+      r.requestId,
+    );
+  }
+  @Get("members/:memberId/health-analysis/cardiovascular/risk-age")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
+  cardiovascularRiskAge(
+    @Param("memberId") id: string,
+    @Query()
+    query: { days?: string; pressureKey?: string; restingConfirmed?: string },
+    @CurrentPartner() a: Partner,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularRiskAge(
+      id,
+      query,
+      { type: "PARTNER", id: a.id },
+      r.requestId,
+    );
+  }
+  @Post("members/:memberId/health-analysis/cardiovascular/reports")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  generateCardiovascular(
+    @Param("memberId") id: string,
+    @Body() body: unknown,
+    @CurrentPartner() a: Partner,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.generateCardiovascular(
+      id,
+      body,
+      { type: "PARTNER", id: a.id },
+      r.requestId,
+    );
+  }
+  @Get("members/:memberId/health-analysis/cardiovascular/reports/:reportId")
+  @Header("Cache-Control", "no-store")
+  cardiovascularReport(
+    @Param("memberId") id: string,
+    @Param("reportId") reportId: string,
+    @CurrentPartner() a: Partner,
+    @Req() r: RequestWithContext,
+  ) {
+    return this.service.cardiovascularReport(
+      id,
+      reportId,
+      { type: "PARTNER", id: a.id },
       r.requestId,
     );
   }

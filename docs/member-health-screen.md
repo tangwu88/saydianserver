@@ -111,6 +111,27 @@ Worker 在执行前、发请求前及结果落库前复核当前角色/等级/�
 
 共享 TypeScript 契约在 `packages/contracts/src/health-screen.ts`。完整路由清单由 `pnpm api:docs` 更新。
 
+## 心血管健康报告
+
+打开健康大屏「心率与血压」面板中的「心血管健康报告」。页面同屏展示实际年龄、估算风险年龄、10 年首次心血管事件风险和报告生成状态。后台、战略伙伴和会员本人使用同一组件，沿用当前访问权限。中国站超级管理员可在「健康评分规则」独立开放或关闭心血管报告。私有设置 `member_cardiovascular_reports.value.enabled` 缺省为关闭。
+
+- **估算模型**采用 D’Agostino 等人发表的 Framingham 2008 总体心血管疾病 BMI 版。适用于 30–74 岁且无既往心血管疾病的会员。风险年龄对应同性别参考人群的同等预测风险。参考条件为 BMI 22.5 kg/m²、未治疗收缩压 125 mmHg、不吸烟、无糖尿病。估算年龄超出 30–74 岁时显示范围。原模型以美国队列为基础，未针对赛电中国会员校准。[研究与系数](https://www.framinghamheartstudy.org/fhs-for-researchers/fhs-risk-functions/cardiovascular-disease-10-year-risk/) · [参考年龄方法](https://www.cdc.gov/mmwr/volumes/70/wr/mm7001a1.htm)
+- **风险资料**包括当前吸烟、已确诊糖尿病、正在服用降压药、既往心血管病史。未知答复存为 `null`。年龄、性别、身高、体重读取现有会员资料。仅会员本人和超级管理员可保存问卷，版本冲突时重新读取。问卷和报告的审计记录操作而非答案或读数。
+- **血压依据**为最近 90 个会员本地日内的静息血压计参考值，或 Urion U19M／U19S App 主动测量。后者须有相同会员的设备绑定、匹配的设备标识、袖带测量能力、有效读数和适用协议版本。选定该组后由操作者核对静息条件。最近合格记录默认选入，允许更换。以同设备或同一录入人 5 分钟内相邻的两条静息读数作为一组取均值，保留原测量时间。单条记录显示「单次测量」。已撤销参考值、其他设备来源、单位不明或光学估算值不进入公式。手动参考来源由录入者声明。[设备型号和示波技术说明](https://www.accessdata.fda.gov/cdrh_docs/pdf25/K254048.pdf)
+- **AI 专项分析**沿用千问、会员授权、扣次、结果复用和失败返还流程。风险评估完成或有至少 3 天可用的专项测量时可申请。发送去标识化的风险输入与结果，以及符合条件的血压、心率、HRV、血氧、睡眠、步数、血脂趋势。设备及手动参考序列分别统计。AI 正文只做定性解释，风险数值由服务端产生。报告快照保留周期、风险依据、对应证据和模型版本，输入变化时旧报告显示时间和原依据。问卷和报告随账户注销清理。
+
+在上述三套大屏根路径下使用后缀 `/cardiovascular`。响应均为 `Cache-Control: no-store`。
+
+| 方法和后缀 | 用途 |
+| --- | --- |
+| `GET /profile` | 读取风险问卷、编辑权限及版本 |
+| `PATCH /profile` | 提交四项 `answers` 和 `expectedRevision` |
+| `GET /risk-age` | 评估当前风险并获取最近报告。支持 `days`、`pressureKey` 和手表记录的 `restingConfirmed` |
+| `POST /reports` | 使用相同选择、`inputDigest` 和 `requestKey` 创建或复用报告 |
+| `GET /reports/:reportId` | 查询当前授权范围内的专项报告 |
+
+本地已准备独立预览库时，完成 `pnpm build` 后可运行 `node tools/health-screen-local.mjs cardiovascular-api` 和 `node tools/health-screen-preview-gallery.mjs`。在本地入口选择资料齐全、仅戒指趋势、缺少可靠血压或既往病史四类合成会员。AI 使用本机模拟响应，实际后台任务、次数和页面仍经过对应流程。
+
 ## 本地预览与验收
 
 `tools/health-screen-local.mjs` 仅面向隔离、回环的本地数据库；不读取生产.env，不启动worker。`prepare` 创建明确命名的合成会员及94天记录。预览不伪造AI结论/评分，评分仍为待发布。

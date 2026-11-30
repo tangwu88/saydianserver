@@ -15,6 +15,35 @@ const route = useRoute(),
 const path = (id: string) =>
   `/member-health-analysis/${encodeURIComponent(id)}`;
 const transport: HealthScreenTransport = {
+  cardiovascular: {
+    profile: async (id, signal) =>
+      responseData(
+        await api.get(path(id) + "/cardiovascular/profile", { signal }),
+      ),
+    saveProfile: async (id, body) =>
+      responseData(await api.patch(path(id) + "/cardiovascular/profile", body)),
+    riskAge: async (id, query, signal) =>
+      responseData(
+        await api.get(path(id) + "/cardiovascular/risk-age", {
+          params: query,
+          signal,
+          timeout: 50000,
+        }),
+      ),
+    generate: async (id, input) =>
+      responseData(
+        await api.post(path(id) + "/cardiovascular/reports", input, {
+          timeout: 65000,
+        }),
+      ),
+    report: async (id, reportId, signal) =>
+      responseData(
+        await api.get(
+          path(id) + "/cardiovascular/reports/" + encodeURIComponent(reportId),
+          { signal },
+        ),
+      ),
+  },
   profile: async (id, signal) =>
     responseData(await api.get(path(id) + "/profile", { signal })),
   completeProfile: async (id, v) =>

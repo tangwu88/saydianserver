@@ -111,6 +111,7 @@ const screen = obj({
   dataDigest: text,
   analysis: nullable(analysis),
   analysisStale: flag,
+  cardiovascularEnabled: flag,
   availability: obj({
     canGenerate: flag,
     reasons: list(text),
@@ -299,7 +300,7 @@ for (const controller of [
 }
 healthScreenFieldContracts["HealthScoreRulesController.list"] = record(
   null,
-  obj({ enabled: flag, items: list(version) }),
+  obj({ enabled: flag, cardiovascularEnabled: nullable(flag), items: list(version) }),
 );
 healthScreenFieldContracts["HealthScoreRulesController.save"] = record(
   obj({ id, rules }, []),
@@ -308,6 +309,9 @@ healthScreenFieldContracts["HealthScoreRulesController.save"] = record(
 healthScreenFieldContracts["HealthScoreRulesController.settings"] = record(
   obj({ enabled: flag }),
   obj({ enabled: flag }),
+);
+healthScreenFieldContracts["HealthScoreRulesController.cardiovascularSettings"] = record(
+  obj({ enabled: flag }), obj({ enabled: flag }),
 );
 healthScreenFieldContracts["HealthScoreRulesController.preview"] = record(
   { ...obj({ memberId: id, sample: { const: "adult_sleep" }, days: { enum: [7, 30, 90] } }, ["days"]),
@@ -330,6 +334,58 @@ for(const method of ["load","records","updates","generate","result","references"
 healthScreenFieldContracts["OwnHealthScreenController.profileGate"]=record(null,gate);
 healthScreenFieldContracts["OwnHealthScreenController.completeProfile"]=record(obj({...profileFields,expectedRevision:text},[]),gate);
 healthScreenFieldContracts["OwnHealthScreenController.logout"]=record(obj({},[]),obj({loggedOut:flag}));
+
+const answers = obj(Object.fromEntries(
+  ["smoking", "diabetes", "treated", "priorCvd"].map((key) => [key, nullable(flag)]),
+));
+const hash = { type: "string", pattern: "^[a-f0-9]{64}$" };
+const cardiacProfile = obj({ answers, revision: hash, updatedAt: nullableText, canEdit: flag });
+const reading = { observedAt: text, systolic: { type: "number" }, diastolic: { type: "number" } };
+const pressure = obj({
+  ...reading, key: text, source: { enum: ["reference", "cuff_watch"] }, model: nullableText, readings: list(obj(reading)),
+});
+const cardiacRisk = obj({
+  model: text,
+  evaluatedOn: text,
+  status: { enum: ["READY", "NEEDS_INPUT", "NOT_APPLICABLE"] },
+  issues: list(text),
+  actualAge: nullableNumber,
+  sex: { enum: ["MALE", "FEMALE", null] },
+  bmi: nullableNumber,
+  pressure: nullable(pressure),
+  risk10yPercent: nullableNumber,
+  riskAge: nullable({
+    oneOf: [
+      obj({ kind: { const: "estimate" }, years: { type: "number" } }),
+      obj({ kind: { enum: ["below_range", "above_range"] } }),
+    ],
+  }),
+});
+const { ruleVersion: _ruleVersion, ...cardiacReportProperties } = analysis.properties;
+const cardiacReport = obj({
+  ...cardiacReportProperties,
+  risk: cardiacRisk,
+  basis: obj({ answers, heightCm: nullableNumber, weightKg: nullableNumber }),
+  evidence: list(obj({ key: text, label: text })),
+});
+for (const controller of ["AdminHealthScreenController", "PartnerHealthScreenController", "OwnHealthScreenController"]) {
+  healthScreenFieldContracts[controller + ".cardiovascularProfile"] = record(null, cardiacProfile);
+  healthScreenFieldContracts[controller + ".saveCardiovascularProfile"] = record(obj({ answers, expectedRevision: hash }), cardiacProfile);
+  const riskRoute = record(null, obj({
+    risk: cardiacRisk, pressureOptions: list(pressure), inputDigest: hash, report: nullable(cardiacReport), reportStale: flag,
+    availability: obj({ canGenerate: flag, reasons: list(text), credits: count, creditBypass: flag }),
+  }));
+  riskRoute.query = {
+    days: { schema: { enum: ["7", "30", "90"] }, required: false },
+    pressureKey: { schema: text, required: false },
+    restingConfirmed: { schema: { enum: ["true", "false"] }, required: false },
+  };
+  healthScreenFieldContracts[controller + ".cardiovascularRiskAge"] = riskRoute;
+  healthScreenFieldContracts[controller + ".generateCardiovascular"] = record(obj({
+    days: { enum: [7, 30, 90] }, inputDigest: hash, requestKey: id, pressureKey: text, restingConfirmed: flag,
+  }, ["days", "inputDigest", "requestKey"]), cardiacReport);
+  healthScreenFieldContracts[controller + ".cardiovascularReport"] = record(null, cardiacReport);
+}
 const secret={type:"string",minLength:64,maxLength:64};
 healthScreenFieldContracts["ScreenLoginController.options"]=record(null,obj({enabled:flag}));
 healthScreenFieldContracts["ScreenLoginController.session"]=record(obj({},[]),obj({token:secret,expiresAt:text}));

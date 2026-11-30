@@ -16,10 +16,11 @@ export async function request<T>(
     token?: string | null;
     data?: unknown;
     signal?: AbortSignal | undefined;
+    method?: "PATCH" | undefined;
   } = {},
 ): Promise<T> {
   const response = await fetch(url, {
-    method: options.data === undefined ? "GET" : "POST",
+    method: options.method ?? (options.data === undefined ? "GET" : "POST"),
     credentials: "same-origin",
     cache: "no-store",
     signal: options.signal ?? null,
@@ -44,19 +45,36 @@ export async function request<T>(
 export const sessionKey = () => sessionStorage.getItem(ownKey);
 function own<T>(
   path: string,
-  params: Record<string, string | number | null | undefined> = {},
+  params: Record<string, string | number | boolean | null | undefined> = {},
   data?: unknown,
   signal?: AbortSignal,
+  method?: "PATCH",
 ) {
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(params))
     if (v != null) query.set(k, String(v));
   return request<T>(
     memberRoot + "/me" + path + (query.size ? "?" + query : ""),
-    { token: sessionKey(), data, signal },
+    { token: sessionKey(), data, signal, method },
   );
 }
 export const ownTransport: HealthScreenTransport = {
+  cardiovascular: {
+    profile: (_, signal) =>
+      own("/cardiovascular/profile", {}, undefined, signal),
+    saveProfile: (_, body) =>
+      own("/cardiovascular/profile", {}, body, undefined, "PATCH"),
+    riskAge: (_, query, signal) =>
+      own("/cardiovascular/risk-age", { ...query }, undefined, signal),
+    generate: (_, body) => own("/cardiovascular/reports", {}, body),
+    report: (_, id, signal) =>
+      own(
+        "/cardiovascular/reports/" + encodeURIComponent(id),
+        {},
+        undefined,
+        signal,
+      ),
+  },
   profile: (_, signal) => own("/profile", {}, undefined, signal),
   completeProfile: (_, v) => own("/profile", {}, v),
   load: (_, days, signal) => own("", { days }, undefined, signal),

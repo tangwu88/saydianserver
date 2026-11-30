@@ -396,6 +396,7 @@ export * from "./store-download";
 export * from "./cycle-tracking";
 
 export * from "./health-screen";
+export * from "./cardiovascular";
 
 export * from "./health-score-catalog";
 export * from "./jushuitan-renewal";

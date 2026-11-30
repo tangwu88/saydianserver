@@ -10,6 +10,33 @@ const path = (id: string) =>
   `/members/${encodeURIComponent(id)}/health-analysis`;
 const sessionKey = () => sessionStorage.getItem(partnerTokenKey);
 const transport: HealthScreenTransport = {
+  cardiovascular: {
+    profile: async (id, signal) =>
+      data(await api.get(path(id) + "/cardiovascular/profile", { signal })),
+    saveProfile: async (id, body) =>
+      data(await api.patch(path(id) + "/cardiovascular/profile", body)),
+    riskAge: async (id, query, signal) =>
+      data(
+        await api.get(path(id) + "/cardiovascular/risk-age", {
+          params: query,
+          signal,
+          timeout: 50000,
+        }),
+      ),
+    generate: async (id, input) =>
+      data(
+        await api.post(path(id) + "/cardiovascular/reports", input, {
+          timeout: 65000,
+        }),
+      ),
+    report: async (id, reportId, signal) =>
+      data(
+        await api.get(
+          path(id) + "/cardiovascular/reports/" + encodeURIComponent(reportId),
+          { signal },
+        ),
+      ),
+  },
   profile: async (id, signal) =>
     data(await api.get(path(id) + "/profile", { signal })),
   completeProfile: async () => {
