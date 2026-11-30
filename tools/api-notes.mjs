@@ -685,3 +685,7 @@ notes["ScreenScanController.scan"]=entry("核对扫码登录请求","扫码票�
 notes["ScreenScanController.approve"]=entry("手机端确认大屏登录","已登录会员、扫码票据","approved","限有效正式会员会话、一次确认");
 notes["JushuitanRenewalController.status"]=entry("读取聚水潭自动续期状态","无请求体","仅非敏感有效期、计划、最近结果；不返回令牌","后台ERP任务读取角色");
 notes["JushuitanRenewalController.configure"]=entry("配置聚水潭自动续期","{enabled,accessToken?,refreshToken?,issuedAt?,expiresAt?}；首次启用或重新授权须同次令牌及有效期","非敏感计划；令牌加密存储、不回显；续期中禁止覆盖","超级管理员或集成管理员；真实续期由遵守维护开关的Worker执行");
+
+for (const [name,summary] of Object.entries({status:"读取赛电APP独立心血管开关",profile:"读取本人基础资料及并发版本",saveProfile:"修改本人基础资料",riskProfile:"读取本人四项风险问卷",saveRiskProfile:"保存四项风险问卷与并发版本",references:"读取本人血压计参考记录",saveReference:"本人主动提交静息血压参考",voidReference:"本人撤销血压参考",consent:"读取赛电心血管独立AI说明和授权",saveConsent:"明确授权或撤回赛电心血管AI",risk:"查询确定性风险及当前专项报告",generate:"幂等生成赛电心血管报告并事务扣次",history:"分页查询本人专项报告状态",report:"复核当前授权后读取本人报告"})) notes["CnCardiovascularController."+name]=entry(summary,"正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号", "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn", "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过");
+
+for (const name of ["consent","saveConsent"]) notes["CnCardiovascularController."+name].dependency += "；查询说明及撤回不受功能/AI关闭阻断，新增授权仍受开关和停写限制";

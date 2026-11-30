@@ -2580,6 +2580,7 @@ model MemberCardiovascularProfile {
 }
 
 model MemberHealthAnalysis {
+  sourceProduct          String?
   id                     String               @id @default(uuid()) @db.Uuid
   userId                 String               @db.Uuid
   kind                   String               @default("GENERAL")

@@ -1766,6 +1766,7 @@ export class AdminService {
           "say_ring_sleep_analysis",
           "say_ring_cycle_ai_analysis",
           "saydian_cn_cycle_ai_analysis",
+          "saydian_cn_cardiovascular_analysis",
         ].includes(data.documentType)
       )
         throw new BadRequestException(
@@ -1995,7 +1996,9 @@ export class AdminService {
         typeof value.sleepAiEnabled !== "boolean"
       )
         throw new BadRequestException("睡眠 AI 分析必须为开启或关闭");
+      if (key === "cn_app_display" && value.cardiovascularEnabled !== undefined && typeof value.cardiovascularEnabled !== "boolean") throw new BadRequestException("心血管报告必须为开启或关闭");
       value = {
+        ...(key === "cn_app_display" && typeof value.cardiovascularEnabled === "boolean" ? { cardiovascularEnabled: value.cardiovascularEnabled } : {}),
         hideAi: value.hideAi,
         ...((key === "say_ring_app_display" || key === "cn_app_display") &&
         typeof value.sleepAiEnabled === "boolean"

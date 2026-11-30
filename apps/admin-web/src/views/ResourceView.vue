@@ -845,7 +845,7 @@ async function openEdit(row: Row): Promise<void> {
     audienceUserIds: Array.isArray(row.audience?.userIds) ? row.audience.userIds.join("\n") : "",
   };
   if (requestedResource === "legal-documents") Object.assign(nextForm, legalDocumentEditorFromRow(row));
-  if (isAppDisplaySetting(row.key)) { nextForm.hideAi = row.value?.hideAi === true; nextForm.sleepAiEnabled = row.value?.sleepAiEnabled === true; }
+  if (isAppDisplaySetting(row.key)) { nextForm.cardiovascularEnabled = row.value?.cardiovascularEnabled === true; nextForm.hideAi = row.value?.hideAi === true; nextForm.sleepAiEnabled = row.value?.sleepAiEnabled === true; }
   if (isGlobalSupportSetting(row.key)) nextForm.supportEditor = supportEditorFromValue(row.value);
   if (isAppUpdateSetting(row.key)) {
     try {
@@ -1106,7 +1106,7 @@ async function save(): Promise<void> {
               configured: form.value.value?.configured === true,
             }
           : isAppDisplaySetting(form.value.key)
-            ? { hideAi: form.value.hideAi === true, ...(form.value.key === "say_ring_app_display" ? { sleepAiEnabled: form.value.sleepAiEnabled === true } : {}) }
+            ? { ...(form.value.key === "cn_app_display" ? { cardiovascularEnabled: form.value.cardiovascularEnabled === true } : {}), hideAi: form.value.hideAi === true, ...(form.value.key === "say_ring_app_display" ? { sleepAiEnabled: form.value.sleepAiEnabled === true } : {}) }
             : isAppUpdateSetting(form.value.key)
               ? downloadEditorToManifest(form.value.key, form.value.downloadEditor as DownloadManifestEditor)
               : JSON.parse(String(form.value.valueText || "{}"));
@@ -1894,7 +1894,7 @@ onBeforeUnmount(() => {
           <el-form-item label="所属 App"><el-select :model-value="form.legalProduct" :disabled="Boolean(form._reviewedSnapshot)" @change="changeLegalDocumentProduct"><el-option label="Saydian赛电（简体中文版）" value="saydian-app-cn" /><el-option label="Saydian Health" value="saydian-global" /><el-option label="Say Ring" value="say-ring" /><el-option label="SayHeath" value="sayheath" /></el-select></el-form-item>
           <el-form-item label="协议类型">
             <el-select :model-value="form.documentType" :disabled="Boolean(form._reviewedSnapshot)" @change="changeLegalDocumentType">
-              <template v-if="form.legalProduct === 'saydian-app-cn'"><el-option label="Saydian赛电用户协议" value="saydian_cn_user_agreement" /><el-option label="Saydian赛电隐私政策" value="saydian_cn_privacy_policy" /><el-option label="赛电SayDian 生理周期 AI 分析说明" value="saydian_cn_cycle_ai_analysis" /></template>
+              <template v-if="form.legalProduct === 'saydian-app-cn'"><el-option label="Saydian赛电用户协议" value="saydian_cn_user_agreement" /><el-option label="Saydian赛电隐私政策" value="saydian_cn_privacy_policy" /><el-option label="赛电SayDian 心血管AI分析说明" value="saydian_cn_cardiovascular_analysis" /><el-option label="赛电SayDian 生理周期 AI 分析说明" value="saydian_cn_cycle_ai_analysis" /></template>
               <template v-else-if="form.legalProduct === 'sayheath'"><el-option label="SayHeath 用户协议" value="sayheath_user_agreement" /><el-option label="SayHeath 隐私政策" value="sayheath_privacy_policy" /></template>
               <template v-else-if="form.legalProduct === 'say-ring'"><el-option label="Say Ring 用户协议" value="say_ring_user_agreement" /><el-option label="Say Ring 隐私政策" value="say_ring_privacy_policy" /><el-option label="Say Ring 睡眠 AI 分析说明" value="say_ring_sleep_analysis" /><el-option label="Say Ring 生理周期 AI 分析说明" value="say_ring_cycle_ai_analysis" /></template>
               <template v-else><el-option label="用户协议" value="user_agreement" /><el-option label="隐私政策" value="privacy_policy" /><el-option label="健康 AI 分析说明" value="health_ai_analysis" /></template>
@@ -2124,6 +2124,7 @@ onBeforeUnmount(() => {
           <SayRingIosModuleSetting v-else-if="form.key === 'say_ring_ios_module_display'" :key="String(form.updatedAt ?? 'new')" :setting="form" @saved="dialogVisible = false; load()" />
           <template v-else-if="isAppDisplaySetting(form.key)">
             <el-form-item label="隐藏 AI 内容"><el-switch v-model="form.hideAi" active-text="隐藏" inactive-text="显示" /></el-form-item>
+            <el-form-item v-if="form.key === 'cn_app_display'" label="心血管健康报告"><el-switch v-model="form.cardiovascularEnabled" active-text="开放APP报告" inactive-text="关闭" /></el-form-item>
             <el-form-item v-if="form.key === 'say_ring_app_display'" label="AI 睡眠报告"><el-switch v-model="form.sleepAiEnabled" active-text="开启睡眠评分与报告" inactive-text="关闭" /></el-form-item>
             <el-alert v-if="form.key === 'say_ring_app_display'" title="睡眠 AI 由独立开关控制；开启后仍须会员在 App 主动确认上传及第三方分析。不会同时开启其他 AI 入口。" type="info" :closable="false" />
             <el-alert :title="form.key === 'cn_app_display' ? '仅控制 Saydian赛电（cc.saidian.app / cc.saidian.app.hm）的 AI 入口和内容，不影响 Say Ring 或其他 App。需安装支持此设置的新版 App，重新打开或回到前台时刷新。' : '隐藏开关控制 AI 问答和综合健康报告，不影响独立的睡眠报告开关。保存后 App 会在重新打开或回到前台时刷新设置。'" type="info" :closable="false" show-icon />

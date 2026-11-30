@@ -13,6 +13,9 @@ import {
 } from "@saydian/app-contracts";
 import {
   healthScreenQwenEndpoint,
+  requireCnCardiovascular,
+  cnCardiovascularFactsAllowed,
+  CN_CARDIO_PRODUCT,
   authorizeScreen,
   analysisConsent,
   HealthScreenError,
@@ -220,6 +223,10 @@ export class MemberHealthAnalysisWorker {
     )
       throw new PermanentTaskError("member_analysis:paused");
     try {
+      if (row.sourceProduct === CN_CARDIO_PRODUCT) {
+        await requireCnCardiovascular(db, true);
+        if (!await cnCardiovascularFactsAllowed(db, row.facts)) throw new HealthScreenError("display_changed", "指标显示规则已变化");
+      }
       if (
         row.actorType !== "ADMIN" &&
         row.actorType !== "PARTNER" &&
@@ -241,7 +248,7 @@ export class MemberHealthAnalysisWorker {
         );
       if (
         current.bypass !== row.consentBypass ||
-        (await analysisConsent(db, row.userId, current.bypass, lock)) !==
+        (await analysisConsent(db, row.userId, current.bypass, lock, row.sourceProduct ?? undefined)) !==
           row.consentSnapshot
       )
         throw new HealthScreenError("changed", "授权已变化");

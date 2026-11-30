@@ -30759,6 +30759,432 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "CnCardiovascularController.status",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/status",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "读取赛电APP独立心血管开关",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.profile",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "读取本人基础资料及并发版本",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.saveProfile",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "修改本人基础资料",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.riskProfile",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/risk-profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "读取本人四项风险问卷",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.saveRiskProfile",
+      "method": "PATCH",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/risk-profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "保存四项风险问卷与并发版本",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.references",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/references",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "cursor",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "读取本人血压计参考记录",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.saveReference",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/references",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "本人主动提交静息血压参考",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.voidReference",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/references/:id/void",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "本人撤销血压参考",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.consent",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/consent",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "读取赛电心血管独立AI说明和授权",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过；查询说明及撤回不受功能/AI关闭阻断，新增授权仍受开关和停写限制",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.saveConsent",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/consent",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "{ granted?: boolean; version?: string }",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "明确授权或撤回赛电心血管AI",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过；查询说明及撤回不受功能/AI关闭阻断，新增授权仍受开关和停写限制",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.risk",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/risk-age",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "*",
+          "type": "{ days?: string; pressureKey?: string; restingConfirmed?: string }",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "查询确定性风险及当前专项报告",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.generate",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/reports",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "幂等生成赛电心血管报告并事务扣次",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.history",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/reports",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "cursor",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "分页查询本人专项报告状态",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.report",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/reports/:id",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "复核当前授权后读取本人报告",
+      "request": "正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号",
+      "response": "no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn",
+      "dependency": "当前会员；后台总开关及CN子开关；AI另验CN授权/隐藏/指标策略，Worker再次复核；不赋予管理员绕过",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "ScreenLoginController.options",
       "method": "GET",
       "path": "/api/saydian-app/v2/member-health-screen/login/options",

@@ -52,6 +52,8 @@ import {
   validScreenBirthday,
   validScreenWeight,
   cardiovascularEnabled,
+  cnCardiovascularAllowedMetrics,
+  cnCardiovascularFactsAllowed,
   CARDIOVASCULAR_KIND,
   CARDIOVASCULAR_SETTING,
   CARDIOVASCULAR_TEMPLATE,
@@ -365,6 +367,7 @@ export class HealthScreenService {
     member: Awaited<ReturnType<typeof authorizeScreen>>["member"],
     days: HealthScreenDays,
     override?: { rules: HealthScoreRules; version: number } | null,
+    sourceProduct?: string,
   ) {
     const now = new Date(),
       period = screenPeriod(days, member.healthProfile?.timezone, now);
@@ -376,6 +379,7 @@ export class HealthScreenService {
             where: { status: "PUBLISHED" },
             orderBy: { version: "desc" },
           })));
+    const allowedMetric = sourceProduct === "saydian-app-cn" ? await cnCardiovascularAllowedMetrics(tx) : () => true;
     const accumulator = new ScreenAccumulator(period);
     let cursor: string | undefined;
     for (;;) {
@@ -386,7 +390,7 @@ export class HealthScreenService {
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       });
       for (const row of rows)
-        accumulator.add(
+        if (allowedMetric(row.metric)) accumulator.add(
           override === null ? cardiovascularTrendRecord(row) : row,
         );
       if (rows.length < 1000) break;
@@ -414,7 +418,7 @@ export class HealthScreenService {
           ? { cursor: { id: referenceCursor }, skip: 1 }
           : {}),
       });
-      for (const row of references) accumulator.add(referenceScreenRecord(row));
+      for (const row of references) if (allowedMetric(row.metric)) accumulator.add(referenceScreenRecord(row));
       if (references.length < 1000) break;
       referenceCursor = references.at(-1)!.id;
     }
@@ -434,11 +438,12 @@ export class HealthScreenService {
     facts: { coverageDays: number; series: unknown[] },
     covered = false,
     cardiovascular?: { riskReady: boolean },
+    sourceProduct?: string,
   ) {
     const reasons: string[] = [];
     let consent: string | null = null;
     try {
-      consent = await analysisConsent(tx, userId, bypass);
+      consent = await analysisConsent(tx, userId, bypass, false, sourceProduct);
     } catch (e) {
       if (e instanceof HealthScreenError) reasons.push(e.message);
       else throw e;
@@ -646,6 +651,7 @@ export class HealthScreenService {
     input: { days?: string; pressureKey?: string; restingConfirmed?: string },
     actor: ScreenActor,
     requestId?: string,
+    sourceProduct?: string,
   ): Promise<CardiovascularView> {
     return this.handle(async () => {
       uuid(memberId);
@@ -665,10 +671,10 @@ export class HealthScreenService {
             member,
             selection,
           );
-          const base = await this.aggregate(tx, member, days, null);
+          const base = await this.aggregate(tx, member, days, null, sourceProduct);
           const { facts } = prepareCardiovascularReport(base.facts, assessment);
           const risk = assessment.snapshot.risk;
-          const consent = await analysisConsent(tx, memberId, bypass).catch(
+          const consent = await analysisConsent(tx, memberId, bypass, false, sourceProduct).catch(
             (error: unknown) => {
               if (error instanceof HealthScreenError) return null;
               throw error;
@@ -679,6 +685,7 @@ export class HealthScreenService {
             const where = {
               userId: memberId,
               kind: CARDIOVASCULAR_KIND,
+              ...(sourceProduct ? { sourceProduct } : {}),
               windowDays: days,
               consentSnapshot: consent,
               consentBypass: bypass,
@@ -697,6 +704,7 @@ export class HealthScreenService {
                 orderBy: { createdAt: "desc" },
               }));
           }
+          if (sourceProduct === "saydian-app-cn" && latest && !await cnCardiovascularFactsAllowed(tx, latest.facts)) latest = null;
           const { consent: _consent, ...availability } =
             await this.availability(
               tx,
@@ -706,6 +714,7 @@ export class HealthScreenService {
               latest?.inputDigest === facts.dataDigest &&
                 ["READY", "GENERATING", "QUEUED"].includes(latest.status),
               { riskReady: risk.status === "READY" },
+              sourceProduct,
             );
           await this.audit(
             tx,
@@ -1187,6 +1196,7 @@ export class HealthScreenService {
     input: unknown,
     actor: ScreenActor,
     requestId?: string,
+    sourceProduct?: string,
   ) {
     return serializeCardiovascularReport(
       await this.requestAnalysis(
@@ -1195,6 +1205,7 @@ export class HealthScreenService {
         actor,
         requestId,
         CARDIOVASCULAR_KIND,
+        sourceProduct,
       ),
     );
   }
@@ -1226,6 +1237,7 @@ export class HealthScreenService {
     actor: ScreenActor,
     requestId: string | undefined,
     kind: AnalysisKind,
+    sourceProduct?: string,
   ) {
     return this.handle(async () => {
       uuid(memberId);
@@ -1249,7 +1261,7 @@ export class HealthScreenService {
             true,
           );
           if (selection) await requireCardiovascular(tx);
-          const consent = await analysisConsent(tx, memberId, bypass, true);
+          const consent = await analysisConsent(tx, memberId, bypass, true, sourceProduct);
           const previous = await tx.memberHealthAnalysis.findUnique({
             where: { requestKey: body.requestKey },
           });
@@ -1257,6 +1269,7 @@ export class HealthScreenService {
             if (
               previous.userId !== memberId ||
               previous.kind !== kind ||
+              (sourceProduct && previous.sourceProduct !== sourceProduct) ||
               previous.actorId !== actor.id ||
               previous.actorType !== actor.type ||
               previous.inputDigest !== body.inputDigest ||
@@ -1288,6 +1301,7 @@ export class HealthScreenService {
             member,
             days,
             selection ? null : undefined,
+            sourceProduct,
           );
           const assessment = selection
             ? await cardiovascularAssessment(tx, member, selection)
@@ -1308,6 +1322,7 @@ export class HealthScreenService {
             where: {
               userId: memberId,
               kind,
+              ...(sourceProduct ? { sourceProduct } : {}),
               inputDigest: facts.dataDigest,
               consentSnapshot: consent,
               consentBypass: bypass,
@@ -1335,6 +1350,7 @@ export class HealthScreenService {
             assessment
               ? { riskReady: assessment.snapshot.risk.status === "READY" }
               : undefined,
+            sourceProduct,
           );
           if (!available.canGenerate)
             throw new HealthScreenError(
@@ -1349,6 +1365,7 @@ export class HealthScreenService {
               id,
               userId: memberId,
               kind,
+              ...(sourceProduct ? { sourceProduct } : {}),
               actorType: actor.type,
               actorId: actor.id,
               consentBypass: bypass,
@@ -1413,6 +1430,7 @@ export class HealthScreenService {
     id: string,
     actor: ScreenActor,
     requestId?: string,
+    sourceProduct?: string,
   ) {
     return serializeCardiovascularReport(
       await this.readAnalysis(
@@ -1421,6 +1439,7 @@ export class HealthScreenService {
         actor,
         requestId,
         CARDIOVASCULAR_KIND,
+        sourceProduct,
       ),
     );
   }
@@ -1430,6 +1449,7 @@ export class HealthScreenService {
     actor: ScreenActor,
     requestId: string | undefined,
     kind: AnalysisKind,
+    sourceProduct?: string,
   ) {
     return this.handle(async () => {
       uuid(memberId);
@@ -1437,12 +1457,13 @@ export class HealthScreenService {
       return this.prisma.$transaction(async (tx) => {
         const { bypass } = await authorizeScreen(tx, actor, memberId, true);
         if (kind === CARDIOVASCULAR_KIND) await requireCardiovascular(tx);
-        const consent = await analysisConsent(tx, memberId, bypass);
+        const consent = await analysisConsent(tx, memberId, bypass, false, sourceProduct);
         const result = await tx.memberHealthAnalysis.findFirst({
           where: {
             id,
             userId: memberId,
             kind,
+            ...(sourceProduct ? { sourceProduct } : {}),
             consentSnapshot: consent,
             consentBypass: bypass,
           },
@@ -1453,6 +1474,7 @@ export class HealthScreenService {
             "分析结果不存在或授权已变化",
             404,
           );
+        if (sourceProduct === "saydian-app-cn" && !await cnCardiovascularFactsAllowed(tx, result.facts)) throw new HealthScreenError("display_changed", "指标显示规则已变化，请重新生成报告", 409);
         await this.audit(
           tx,
           actor,

@@ -421,5 +421,25 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
           .status,
       ).toBe("DEAD_LETTER");
     });
+
+    it.each(["hide-ai", "withdraw-consent"])("refunds a queued CN report once after %s without calling the provider", async mode => {
+      await db.appSetting.upsert({ where: { key: CARDIOVASCULAR_SETTING }, create: { key: CARDIOVASCULAR_SETTING, value: { enabled: true } }, update: { value: { enabled: true } } });
+      await db.appSetting.upsert({ where: { key: "cn_app_display" }, create: { key: "cn_app_display", public:true, value: { cardiovascularEnabled: true, hideAi:false } }, update: { public:true, value: { cardiovascularEnabled: true, hideAi:false } } });
+      await db.appSetting.upsert({ where: { key: "cn_health_display" }, create: { key: "cn_health_display", public:true, value: { schemaVersion:1,metrics:{heart_rate:true,hrv:true,blood_oxygen:true,body_temperature:true,stress:true} } }, update:{} });
+      const type = "saydian_cn_cardiovascular_analysis", version = tag+"-cn-"+mode;
+      await db.globalLegalDocument.updateMany({ where: { documentType:type }, data:{active:false} });
+      await db.globalLegalDocument.create({data:{documentType:type,version,locale:"zh-Hans",title:"Synthetic CN",contentHtml:"<p>Only test</p>",active:true,reviewed:true,publishedAt:new Date()}});
+      await db.consentRecord.create({data:{userId,documentType:type,version,source:"synthetic",acceptedAt:new Date()}});
+      const generic = await db.healthProfile.findUnique({where:{userId}});
+      const id = await enqueue(true);
+      await db.memberHealthAnalysis.update({where:{id},data:{sourceProduct:"saydian-app-cn",actorType:"MEMBER",actorId:userId,consentSnapshot:await analysisConsent(db,userId,false,false,"saydian-app-cn")}});
+      if (mode === "hide-ai") await db.appSetting.update({where:{key:"cn_app_display"},data:{value:{cardiovascularEnabled:true,hideAi:true}}});
+      else await db.consentRecord.updateMany({where:{userId,documentType:type,version},data:{withdrawnAt:new Date()}});
+      await outbox.runOnce();await outbox.runOnce();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect((await db.memberHealthAnalysis.findUniqueOrThrow({where:{id}})).status).toBe("FAILED");
+      expect(await db.reportCreditLedger.count({where:{idempotencyKey:`member-analysis-restore:${id}`}})).toBe(1);
+      expect(await db.healthProfile.findUnique({where:{userId}})).toEqual(generic);
+    });
   },
 );

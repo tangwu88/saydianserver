@@ -1,3 +1,4 @@
+import { requireCnCardiovascularConsent } from "./cn-cardiovascular";
 import type { Prisma } from "@prisma/client";
 import {
   SCREEN_SCORE_METRICS,
@@ -102,7 +103,12 @@ export async function analysisConsent(
   userId: string,
   bypass: boolean,
   lock = false,
+  sourceProduct?: string,
 ): Promise<string> {
+  if (sourceProduct === "saydian-app-cn") {
+    if (lock) await db.$queryRaw`SELECT id FROM "User" WHERE id=${userId}::uuid FOR SHARE`;
+    return requireCnCardiovascularConsent(db, userId);
+  }
   if (bypass) return "super-admin-audited-bypass-v1";
   if (lock)
     await db.$queryRaw`SELECT id FROM "HealthProfile" WHERE "userId"=${userId}::uuid FOR SHARE`;

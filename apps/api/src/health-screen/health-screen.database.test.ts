@@ -1,10 +1,16 @@
+import { Module } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { sign } from "jsonwebtoken";
+import { UserAuthGuard } from "../common/user-auth.guard";
+import { authAudience, authIssuer } from "../common/deployment-realm";
+import { CnCardiovascularController } from "./cn-cardiovascular.controller";
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import { MemberScreenLogin } from "./member-screen-login";
 import { HealthScreenService } from "./health-screen.service";
-import type { PrismaService } from "../common/prisma.service";
+import { PrismaService } from "../common/prisma.service";
 import type { IntegrationSecretsService } from "../common/integration-secrets.service";
 import {
   authorizeScreen,
@@ -1067,6 +1073,63 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         await db.appSetting.update({ where: { key: CARDIOVASCULAR_SETTING }, data: { value: { enabled: false } } });
         await expect(svc.cardiovascularRiskAge(userId, {}, partner)).rejects.toMatchObject({ status: 404 });
         expect((await svc.load(userId, 7, partner)).cardiovascularEnabled).toBe(false);
+      });
+
+      it("isolates native-app consent, scope and idempotent debit from the existing screen", async () => {
+        await db.appSetting.update({ where: { key: CARDIOVASCULAR_SETTING }, data: { value: { enabled: true } } });
+        await db.appSetting.upsert({ where: { key: "cn_app_display" }, create: { key: "cn_app_display", public: true, value: { cardiovascularEnabled: true, hideAi: false } }, update: { public: true, value: { cardiovascularEnabled: true, hideAi: false } } });
+        await db.appSetting.upsert({ where: { key: "cn_health_display" }, create: { key: "cn_health_display", public: true, value: { schemaVersion: 1, metrics: { heart_rate: true, hrv: true, blood_oxygen: true, body_temperature: true, stress: true } } }, update: {} });
+        const controller = new CnCardiovascularController(svc, db as PrismaService), user = { id: userId } as never, request = { requestId: "cn-native-synthetic" } as never;
+        const generic = await db.healthProfile.findUnique({ where: { userId } });
+        const type = "saydian_cn_cardiovascular_analysis";
+        await db.globalLegalDocument.create({ data: { documentType: type, version: tag+"-cn", locale: "zh-Hans", title: "Synthetic CN notice", contentHtml: "<p>Only isolated test</p>", reviewed: true, active: true, publishedAt: new Date() } });
+        expect((await controller.consent(user)).granted).toBe(false);
+        await expect(controller.saveConsent(user, { granted: true, version: "obsolete" })).rejects.toMatchObject({ status: 409 });
+        await controller.saveConsent(user, { granted: true, version: tag+"-cn" });
+        expect((await controller.consent(user)).granted).toBe(true);
+        expect(await db.healthProfile.findUnique({ where: { userId } })).toEqual(generic);
+        const view = await controller.risk(user, { days: "7" }, request);
+        expect(view.availability.canGenerate).toBe(true);
+        const body = { days: 7, inputDigest: view.inputDigest, requestKey: randomUUID() };
+        const results = await Promise.all([controller.generate(user, body, request),controller.generate(user, body, request)]);
+        expect(results[0].id).toBe(results[1].id);
+        expect((await db.memberHealthAnalysis.findUnique({ where: { id: results[0].id } }))?.sourceProduct).toBe("saydian-app-cn");
+        expect(await db.reportCreditLedger.count({ where: { memberHealthAnalysisId: results[0].id, type: "CONSUME" } })).toBe(1);
+        await expect(controller.report({ id: otherId } as never, results[0].id, request)).rejects.toMatchObject({ status: 403 });
+        const history = await controller.history(user, undefined as never);
+        expect(history.items.some(item=>item.id===results[0].id)).toBe(true);
+        expect(history.items.every(item=>!("content" in item))).toBe(true);
+        await controller.saveConsent(user, { granted: false });
+        await expect(controller.report(user, results[0].id, request)).rejects.toMatchObject({ status: 403 });
+        expect(await db.healthProfile.findUnique({ where: { userId } })).toEqual(generic);
+        await db.appSetting.update({ where: { key: "cn_app_display" }, data: { value: { cardiovascularEnabled: true, hideAi: true } } });
+        expect((await controller.risk(user, {}, request)).report).toBeNull();
+        await expect(controller.generate(user, body, request)).rejects.toMatchObject({ status: 404 });
+        await db.appSetting.update({ where: { key: "cn_app_display" }, data: { value: { cardiovascularEnabled: false, hideAi: false } } });
+        expect(await controller.status()).toEqual({enabled:false,aiEnabled:false});
+        expect((await svc.load(userId,7,admin)).cardiovascularEnabled).toBe(true);
+      });
+
+      it("serves native self routes through a real member JWT without exposing administrator or foreign-member access", async () => {
+        @Module({ controllers:[CnCardiovascularController], providers:[UserAuthGuard,{provide:PrismaService,useValue:db},{provide:HealthScreenService,useValue:svc}] })
+        class NativeHttpFixture {}
+        const app = await NestFactory.create(NativeHttpFixture,{logger:false});
+        const jti=randomUUID();
+        const session=await db.userSession.create({data:{userId,accessJti:jti,refreshTokenHash:randomUUID(),expiresAt:new Date(Date.now()+3600000)}});
+        try {
+          await app.listen(0,"127.0.0.1");
+          const port=(app.getHttpServer().address() as {port:number}).port;
+          const root=`http://127.0.0.1:${port}/api/saydian-app/v2/health/cardiovascular-cn`;
+          expect((await fetch(root+"/status")).status).toBe(401);
+          const token=sign({sub:userId,sid:session.id,jti,typ:"access"},process.env.ACCESS_TOKEN_SECRET!,{issuer:authIssuer(),audience:authAudience(),expiresIn:"1h"});
+          const headers={Authorization:`Bearer ${token}`,"Content-Type":"application/json"};
+          expect((await fetch(root+"/status",{headers})).status).toBe(200);
+          const consent=await fetch(root+"/consent",{headers});expect(consent.status).toBe(200);
+          const revoke=await fetch(root+"/consent",{method:"POST",headers,body:JSON.stringify({granted:false,version:"",userId:otherId})});expect(revoke.status).toBe(201);
+          expect((await fetch(root+"/admin",{headers})).status).toBe(404);
+          await db.userSession.update({where:{id:session.id},data:{revokedAt:new Date()}});
+          expect((await fetch(root+"/status",{headers})).status).toBe(401);
+        } finally { await app.close();await db.userSession.delete({where:{id:session.id}}); }
       });
     });
   },
