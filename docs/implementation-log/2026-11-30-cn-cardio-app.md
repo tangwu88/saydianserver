@@ -15,3 +15,9 @@ cn_app_display新增严格布尔cardiovascularEnabled子开关，缺省关闭；
 私有原始日志保存在D:/Codex-CN-CARDIO-20261130。生产集成只读核对：已有AI处于CONFIGURED，模型qwen3.8-flash，基址maas.qianwenaiapi.com/compatible-mode/v1，有密钥；没有读取或改变密钥。该基址与千问AI平台公开说明示例一致。独立中文说明记录实际处理范围及端点；只有用户本人同意并主动确认生成才发送。本阶段未上线、开启新子开关、改真实资料、生成报告或扣次，发布结果随后补记。
 
 服务地址与[千问AI平台公开示例](https://platform.qianwenai.com/docs/developer-guides/run-and-scale/safety)交叉核对。用户明确由本人替换外部隐私网址；APP内置、后台正文及交付HTML版本同步，外部网址不冒称已替换。新增个人授权查询/撤回特例使开关关闭后仍可行使选择权，不恢复生成资格，也不改变业务停写/供应商开关。
+
+## CI 鉴权夹具修正
+
+33512a9 的 CI 46407406557 在真实 PostgreSQL 组 26 项通过，新增 HTTP 有效 JWT 案例返回 401 而不是 200，因此流水线未进入发布。复现确认 tsx/esbuild 转译的 UserAuthGuard 和 CnCardiovascularController 均缺少 design:paramtypes，导致 Nest 测试夹具未注入数据库；生产 tsc 配置会生成该元数据。仅在测试夹具注册与源码构造函数一致的依赖元数据，保留真实 JWT 签名、真实会话查询、跨账号约束及撤销校验，不修改生产守卫或绕过鉴权。完整日志保留在任务目录 job-141809218218.log；修正后再次提交 CI 实库验证，不将本机跳过的数据库测试计为通过。
+
+修正夹具后，2026-11-30 再次串行执行 pnpm typecheck、pnpm test、pnpm build、pnpm api:docs:check、pnpm tools:test 及 git diff --check，全部退出码0。日志 server-ci-fix-*.log 保存在私有任务目录；真实数据库仍以新CI为准。

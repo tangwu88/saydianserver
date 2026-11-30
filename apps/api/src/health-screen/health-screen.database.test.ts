@@ -1111,6 +1111,10 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       });
 
       it("serves native self routes through a real member JWT without exposing administrator or foreign-member access", async () => {
+        // Vitest/esbuild does not emit tsc's constructor metadata. Register the
+        // actual dependencies so this fixture runs the real guard and controller.
+        Reflect.defineMetadata("design:paramtypes", [PrismaService], UserAuthGuard);
+        Reflect.defineMetadata("design:paramtypes", [HealthScreenService, PrismaService], CnCardiovascularController);
         @Module({ controllers:[CnCardiovascularController], providers:[UserAuthGuard,{provide:PrismaService,useValue:db},{provide:HealthScreenService,useValue:svc}] })
         class NativeHttpFixture {}
         const app = await NestFactory.create(NativeHttpFixture,{logger:false});
