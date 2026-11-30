@@ -21,3 +21,13 @@ cn_app_display新增严格布尔cardiovascularEnabled子开关，缺省关闭；
 33512a9 的 CI 46407406557 在真实 PostgreSQL 组 26 项通过，新增 HTTP 有效 JWT 案例返回 401 而不是 200，因此流水线未进入发布。复现确认 tsx/esbuild 转译的 UserAuthGuard 和 CnCardiovascularController 均缺少 design:paramtypes，导致 Nest 测试夹具未注入数据库；生产 tsc 配置会生成该元数据。仅在测试夹具注册与源码构造函数一致的依赖元数据，保留真实 JWT 签名、真实会话查询、跨账号约束及撤销校验，不修改生产守卫或绕过鉴权。完整日志保留在任务目录 job-141809218218.log；修正后再次提交 CI 实库验证，不将本机跳过的数据库测试计为通过。
 
 修正夹具后，2026-11-30 再次串行执行 pnpm typecheck、pnpm test、pnpm build、pnpm api:docs:check、pnpm tools:test 及 git diff --check，全部退出码0。日志 server-ci-fix-*.log 保存在私有任务目录；真实数据库仍以新CI为准。
+
+## 生产发布最终回执
+
+d86c794 的 CI 46411164406 中 verify 于11:48:30Z成功，实际PostgreSQL自助/并发/授权API组27项、Worker组8项全部通过；兼容升级及镜像检查通过。原自动部署在Pulling runtime image api后达到60分钟时限，12:48:56Z整体cancelled，不是验证失败，服务未切换。失败日志job-141827401772.log保留。
+
+先只读导出同CI原始镜像，46414564330成功，artifact15376118399；没有重新编译。待旧任务结束后，HTTPS原始镜像导入46422911386于13:29:22Z成功，三个OCI镜像ID/修订校验通过，没有重启应用。随后离线生产部署46429571362于13:36:39Z成功：124秒备份/隔离恢复、仅新增20261130150000_cn_cardio_app兼容迁移、双readiness均为d86c79493f2993375b3d8f0ca7e33e764593f86f，现有业务开关保留。美国站跳过。
+
+生产只新增本APP cn_app_display.cardiovascularEnabled=true，原hideAi=true、sleepAiEnabled=true原样保留；总大屏和心血管总开关此前均为true，未改动。status/consent/reports匿名访问均401，未使用管理员令牌替代会员令牌。CN中文隐私/协议配对saydian-cn-zh-2026-11-30-r1及独立说明saydian-cn-cardio-ai-2026-11-30-r1已发布、匿名全文逐项回读；其他产品法律文档和16项集成与发布前摘要完全一致，CN推送仍DISABLED。未修改真实会员资料、授权或次数，未调用真实AI生成。AI开放方式仍待用户选择，不能把原“隐藏AI”关闭或宣称生成功能已开放。
+
+客户端正式1064的APK和sdys.html已交付目录备好，用户明确自行替换外部网页。手机未连接，未进行真实测量、完整会员生成/扣次、iOS或鸿蒙原生验收。本段仅补发布回执，保留已验证d86c794为main及生产版本；文档提交只推工作分支，不触发新生产发布。
