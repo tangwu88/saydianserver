@@ -20,3 +20,11 @@
 - 串行pnpm typecheck、pnpm test、pnpm build、pnpm api:docs:check、pnpm tools:test全部通过，diff检查通过。API1749项成功/132按环境跳过，Worker176成功/8跳过，其他工作区通过；接口目录681条。工具/部署60、H5流程62、契约38全部通过。详细日志在Git外E:/SayRing-support-auto-reply-20261201-artifacts。
 - 实库用例为本轮独立配置，强制启用仅隔离库的测试配置，不依赖其他旧用例先运行；原online-support完整历史套件不扩大验收，本次CI只选择新增用例。补充真实SSE回放、AI consent任务仍保留、首张图片触发，随后API类型检查和13项策略专项再次通过。保留本机数据库跳过事实，等待CI专用容器结果。
 - 再次fetch确认main仍d86c79493f2993375b3d8f0ca7e33e764593f86f，工作仅七个明确文件；将非强推快进中国main触发既有CI，不发布美国、不改数据库结构/生产配置或发送真实客户消息。推送后另验CI和实际线上revision。
+
+## CI及线上核实
+
+- 源码b8a5b3e9848e66ffafeb46d9eed1cc4ccf37b2a3已推送功能分支并非强推快进main。CI：https://github.com/tangwu88/saydianserver/actions/runs/46569890559；实际verify、auto-deploy / resolve、auto-deploy / deploy均success，美国按中国范围skipped。
+- 云端Typecheck, test and build及Isolated support first-inquiry auto reply on PostgreSQL均success。新增用例在原护栏允许的临时sayring_qa库中运行真实HTTP/事务/并发/SSE、首张图片、已授权AI任务保留、人工接管和启用不补发。其余历史客服数据库用例不在本次专项选择中，不声称全部实库重跑。
+- 独立GET https://app.saydian.cn/global/health/ready返回ready、database=ok、revision=b8a5b3e9848e66ffafeb46d9eed1cc4ccf37b2a3。实际/admin/assets/OnlineSupportView-CGoYQoir.js请求200且包含autoReplyEnabled，核实后台配置代码已部署。
+- 生产开关未代管理员启用，未代填/保存实际配置，未发送真实客户消息。用户需要刷新后台，进入在线客服→客服与常见问题设置，填写中文文案、按需英文、打开首次咨询开关并保存；已有App即可展示，真实客服账号保存及客户咨询仍由本人验收。
+- 本补充仅部署证据，源码/制品未变，沿用本轮完整门禁；fetch确认main为上述源码版本，证据只提交功能分支，不为日志再次发布。没有修改原工作区或其他同事改动。
