@@ -4,6 +4,8 @@ import { NestFactory } from "@nestjs/core";
 import { sign } from "jsonwebtoken";
 import { UserAuthGuard } from "../common/user-auth.guard";
 import { authAudience, authIssuer } from "../common/deployment-realm";
+import { RingExperienceService } from "../ring-experience/ring-experience.service";
+import { SayRingCardiovascularShareController } from "./say-ring-cardiovascular-share.controller";
 import { CnCardiovascularController } from "./cn-cardiovascular.controller";
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
@@ -1139,6 +1141,89 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
           await db.userSession.update({where:{id:session.id},data:{revokedAt:new Date()}});
           expect((await fetch(root+"/status",{headers})).status).toBe(401);
         } finally { await app.close();await db.userSession.delete({where:{id:session.id}}); }
+      });
+
+      it("shares a checked member result, delivers one dated reply and expires the public snapshot", async () => {
+        vi.stubEnv("DEPLOYMENT_SITE", "cn");
+        vi.stubEnv("SAY_RING_SHARING_ENABLED", "true");
+        await svc.cardiovascularSettings({ enabled: true }, admin);
+        const member = { type: "MEMBER" as const, id: otherId };
+        await db.user.update({ where: { id: otherId }, data: { heightCm: 170 } });
+        await svc.saveCardiovascularProfile(otherId, {
+          answers: questions, expectedRevision: (await svc.cardiovascularProfile(otherId, member)).revision,
+        }, member);
+        const bp = await svc.saveReference(otherId, {
+          metric: "BLOOD_PRESSURE", method: "BLOOD_PRESSURE_MONITOR", context: "RESTING",
+          unit: "mmHg", measuredAt: new Date().toISOString(), values: { systolic: 120, diastolic: 80 }, requestKey: randomUUID(),
+        }, member);
+        const query = { days: "7", pressureKey: "reference:" + bp.id };
+        const ring = new RingExperienceService(db as PrismaService);
+        const login = new MemberScreenLogin(db as PrismaService);
+        const controller = new SayRingCardiovascularShareController(svc, login, ring);
+        const view = await svc.cardiovascularRiskAge(otherId, query, member);
+        expect(view.risk.status).toBe("READY");
+        expect(view.shareCard).toMatchObject({ risk10yPercent: view.risk.risk10yPercent, insight: null });
+        const session = await db.userSession.create({ data: {
+          userId: otherId, accessJti: randomUUID(), refreshTokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3600_000),
+        } });
+        const identity = { id: otherId, sessionId: session.id };
+        const request = { requestId: "synthetic-cardio-share" } as never;
+        const token = Buffer.alloc(32, 0x51).toString("base64url");
+        const payload = { ...query, days: 7, inputDigest: view.inputDigest, reportId: null, note: "一起散步", token,
+          snapshot: { fields: [{ key: "private", value: "do not publish" }] } };
+        try {
+          const [a, b] = await Promise.all([
+            controller.share(identity, request, payload), controller.share(identity, request, payload),
+          ]);
+          expect(a.id).toBe(b.id);
+          expect(+a.expiresAt - Date.now()).toBeCloseTo(7 * 86400000, -4);
+          const publicView = await ring.openShare({ token });
+          expect(publicView.snapshot).toEqual({
+            kind: "cardiovascular", date: view.shareCard!.date, note: "一起散步",
+            fields: [{ key: "heartAge", value: view.shareCard!.age }, { key: "risk10yPercent", value: view.risk.risk10yPercent }],
+          });
+          expect(await ring.shareTitle(publicView.titleRef, "en")).toContain("Cardiovascular health · 一起散步");
+          await expect(controller.share(identity, request, { ...payload, inputDigest: "0".repeat(64) })).rejects.toMatchObject({ status: 409 });
+          await expect(controller.share(identity, request, { ...payload, note: "different" })).rejects.toMatchObject({ status: 409 });
+          await expect(controller.share({ ...identity, id: userId }, request, payload)).rejects.toMatchObject({ status: 401 });
+          await expect(ring.shareReplies(userId, a.id)).rejects.toMatchObject({ status: 404 });
+          const visitor = randomUUID();
+          await ring.react({ token, visitor, kind: "cheer" });
+          await ring.react({ token, visitor, kind: "cheer" });
+          expect((await ring.shareReplies(otherId, a.id)).reactions).toEqual([{ kind: "cheer", name: null, createdAt: expect.any(Date) }]);
+          expect(await db.notification.count({ where: { userId: otherId, deepLink: "/ring/shares/" + a.id } })).toBe(1);
+          const key = randomUUID();
+          await db.reportCreditLedger.create({ data: {
+            userId: otherId, type: "ADMIN_ADJUSTMENT", delta: 2, balanceAfter: 2,
+            sourceType: "synthetic-share", sourceId: key, idempotencyKey: key,
+          } });
+          const job = await svc.generateCardiovascular(otherId, { days: 7, pressureKey: query.pressureKey, inputDigest: view.inputDigest, requestKey: randomUUID() }, member);
+          const hr = (await svc.load(otherId, 7, member)).series.find(row => row.metric === "HEART_RATE")!;
+          await db.memberHealthAnalysis.update({ where: { id: job.id }, data: {
+            status: "READY", generatedAt: new Date(), content: {
+              summary: [{ text: "PRIVATE REPORT TEXT", evidence: [hr.key] }], insights: [], suggestions: [], limitations: [],
+            },
+          } });
+          const ready = await svc.cardiovascularRiskAge(otherId, query, member);
+          expect(ready.shareCard?.insight?.en).toContain("heart rate");
+          const otherToken = Buffer.alloc(32, 0x52).toString("base64url");
+          await controller.share(identity, request, { ...payload, reportId: job.id, token: otherToken });
+          const withAi = (await ring.openShare({ token: otherToken })).snapshot;
+          expect(withAi).toMatchObject({ fields: [
+            { key: "heartAge" }, { key: "risk10yPercent" }, { key: "cardioInsight", value: ready.shareCard!.insight },
+          ] });
+          expect(JSON.stringify(withAi)).not.toMatch(/PRIVATE REPORT TEXT|systolic|diastolic|treated/);
+          await svc.voidReference(otherId, bp.id, { reason: "Synthetic test" }, member);
+          expect((await ring.openShare({ token })).snapshot).toEqual(publicView.snapshot);
+          await expect(controller.share(identity, request, payload)).rejects.toMatchObject({ status: 409 });
+          await db.ringShare.update({ where: { id: a.id }, data: { expiresAt: new Date(0) } });
+          await expect(ring.openShare({ token })).rejects.toMatchObject({ status: 404 });
+          await expect(ring.react({ token, visitor, kind: "hug" })).rejects.toMatchObject({ status: 404 });
+          expect((await ring.shareReplies(otherId, a.id)).reactions).toHaveLength(1);
+        } finally {
+          await db.userSession.delete({ where: { id: session.id } });
+          vi.stubEnv("SAY_RING_SHARING_ENABLED", "false");
+        }
       });
     });
   },

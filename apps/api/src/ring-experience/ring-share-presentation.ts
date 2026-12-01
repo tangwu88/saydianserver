@@ -2,7 +2,8 @@ import { safeObject } from "../common/crypto";
 
 export const shareTitles = {
   sleep: ['睡眠报告','Sleep report'], health: ['健康记录','Health record'],
-  workout: ['运动记录','Workout'], week: ['我的这一周','My week']
+  workout: ['运动记录','Workout'], week: ['我的这一周','My week'],
+  cardiovascular: ['心血管健康','Cardiovascular health'],
 } as const;
 
 export const shareFieldNames = {
@@ -21,14 +22,18 @@ export const shareFieldNames = {
   systolic: ['收缩压','Systolic pressure','mmHg'], diastolic: ['舒张压','Diastolic pressure','mmHg'],
   pulse: ['脉搏','Pulse','bpm'], measuredTime: ['测量时间','Reading time',''],
   recordDays: ['有记录天数','Days recorded',''], stress: ['压力','Stress',''],
-  bloodGlucose: ['血糖','Blood glucose','mmol/L']
+  bloodGlucose: ['血糖','Blood glucose','mmol/L'],
+  heartAge: ['估算心血管年龄','Estimated heart age','years'],
+  risk10yPercent: ['未来 10 年首次心血管事件风险','10-year risk of a first cardiovascular event','%'],
+  cardioInsight: ['AI 解读摘选','AI insight',''],
 } as const;
 
 export const shareFieldPriority = {
   sleep: ['sleepMinutes','sleepAverageMinutes','sleepScore'],
   health: ['systolic','diastolic','heartRate','oxygen','hrv','temperatureC','steps','distanceKm','bloodGlucose','stress','pulse'],
   workout: ['sportMinutes','distanceKm','steps','heartRate','sportName'],
-  week: ['sleepAverageMinutes','sleepMinutes','sportMinutes','steps','distanceKm']
+  week: ['sleepAverageMinutes','sleepMinutes','sportMinutes','steps','distanceKm'],
+  cardiovascular: ['heartAge', 'risk10yPercent'],
 } as const;
 
 export function shareProjectNames(source: unknown): readonly [string, string] {

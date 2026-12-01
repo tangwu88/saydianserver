@@ -35663,6 +35663,38 @@
       }
     },
     {
+      "key": "SayRingCardiovascularShareController.share",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/shares",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular-share.controller.ts",
+      "summary": "分享本人心血管报告",
+      "request": "中国站会员使用当前报告的 days、pressureKey、restingConfirmed、inputDigest、reportId，以及 token 和可选 note",
+      "response": "重新核对会员本人报告后创建七天快照，仅含已有风险年龄、十年风险及可公开的双语观察。重复请求复用同一份快照，报告变化返回409。",
+      "dependency": "复用 RingShare、好友回应和会员通知；无需迁移",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular-share.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "HealthController.ecg",
       "method": "GET",
       "path": "/api/saydian-app/v2/health/records/:recordId/ecg",

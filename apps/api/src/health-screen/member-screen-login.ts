@@ -63,11 +63,14 @@ export class MemberScreenLogin {
       where: { expiresAt: { lte: new Date() } },
     });
   }
-  async exchange(user: AuthenticatedUser) {
+  async requireMemberAccess(user: AuthenticatedUser) {
     await this.requireOpen();
+    return this.parent(this.db, user.sessionId, user.id);
+  }
+  async exchange(user: AuthenticatedUser) {
+    const s = await this.requireMemberAccess(user);
     await this.clean();
-    const s = await this.parent(this.db, user.sessionId, user.id),
-      token = key(),
+    const token = key(),
       expiresAt = this.expiry(s.expiresAt),
       now = new Date();
     await this.db.healthScreenLogin.create({

@@ -70,6 +70,8 @@ import {
   prepareCardiovascularReport,
   serializeCardiovascularReport,
 } from "./cardiovascular";
+import { cardiovascularShareCard } from "./say-ring-cardiovascular-share";
+import { ringAvailability } from "../ring-experience/ring-contract";
 const TEMPLATE = "member-health-screen-v4-profile-score";
 const GENERAL_ANALYSIS = "GENERAL";
 type AnalysisKind = typeof GENERAL_ANALYSIS | typeof CARDIOVASCULAR_KIND;
@@ -724,7 +726,7 @@ export class HealthScreenService {
             requestId,
             { days, model: risk.model },
           );
-          return {
+          const view: CardiovascularView = {
             risk,
             pressureOptions: assessment.pressureOptions,
             inputDigest: facts.dataDigest,
@@ -732,6 +734,15 @@ export class HealthScreenService {
             reportStale: !!latest && latest.inputDigest !== facts.dataDigest,
             availability,
           };
+          if (!sourceProduct && actor.type === "MEMBER" && actor.id === memberId && ringAvailability().sharing) {
+            const setting = await tx.appSetting.findFirst({
+              where: { key: "say_ring_app_display", public: true }, select: { value: true },
+            });
+            const options = object(setting?.value);
+            view.shareCard = options.cardiovascularEnabled === false ? null
+              : cardiovascularShareCard(view, facts.series, options.cardiovascularAiEnabled !== false);
+          }
+          return view;
         },
         {
           isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,

@@ -7,5 +7,6 @@ import { CnRingWebController, RingWebController } from "./ring-web.controller";
 @Module({
   controllers: [RingEngagementAdminController, RingExperienceController, RingFirmwareAdminController, RingWebController, CnRingWebController],
   providers: [RingExperienceService, RingFirmware],
+  exports: [RingExperienceService],
 })
 export class RingExperienceModule {}

@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **681 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **682 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -189,7 +189,7 @@
 | `POST /api/saydian-app/gift-query/v1/logout` | 退出礼品卡查询 | gift-query | Bearer查询会话；空请求体 | {loggedOut:true} | 撤销本次查询会话 |
 | `POST /api/saydian-app/gift-query/v1/query` | 按卡号批量查询是否兑换 | gift-query | Bearer查询会话；{cardNos}：8开头8位卡号，字符串或字符串数组；去重最多100张 | {items:[{cardNo,status:REDEEMED/NOT_REDEEMED/NOT_FOUND,orderNo:string\|null}],cardCount,redeemedCount,missingCount,queriedAt} | 事务写入结果快照日志后返回；仅查卡号与订单号，无会员/地址/校验码；限流；维护停写时不可查询 |
 
-## V2 App 接口（244）
+## V2 App 接口（245）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -329,6 +329,7 @@
 | `POST /api/saydian-app/v2/member-health-screen/me/cardiovascular/reports` | 生成或复用 AI 心血管报告 | member | {days,inputDigest,requestKey,pressureKey?,restingConfirmed?} | CardiovascularReport；同摘要复用，失败返还；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数 |
 | `GET /api/saydian-app/v2/member-health-screen/me/cardiovascular/reports/:reportId` | 查询 AI 心血管报告 | member | path:reportId；reportId=报告UUID | CardiovascularReport；READY 才包含正文和证据；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；读取前复核当前授权 |
 | `POST /api/saydian-app/v2/member-health-screen/me/logout` | 退出大屏 | member | 大屏专用会话 | loggedOut | 撤销本浏览器大屏凭证 |
+| `POST /api/saydian-app/v2/ring/cardiovascular/shares` | 分享本人心血管报告 | member | 中国站会员使用当前报告的 days、pressureKey、restingConfirmed、inputDigest、reportId，以及 token 和可选 note | 重新核对会员本人报告后创建七天快照，仅含已有风险年龄、十年风险及可公开的双语观察。重复请求复用同一份快照，报告变化返回409。 | 复用 RingShare、好友回应和会员通知；无需迁移 |
 | `GET /api/saydian-app/v2/health/records/:recordId/ecg` | 读取本人私有心电波形 | member | path:recordId；recordId=本人clientRecordId | gzip JSON数值数组；响应头x-content-sha256、x-ecg-sample-rate、x-ecg-sample-count；无公开存储地址；不存在404 | 私有文件存储 |
 | `GET /api/saydian-app/v2/health/capabilities` | 健康同步能力 | member | 无请求体 | {dailySummaryVersions:true,dailySummaryVersion:1}；只表示服务端支持日汇总版本折叠，与普通设备能力无关 | 核心服务 |
 | `POST /api/saydian-app/v2/health/records/batch` | 健康批量同步 | member | header:idempotency-key；HealthBatch：JSON {records:[...]}，1–200 条；Idempotency-Key 8–160 字符必填；source可选origin/measurementSource/rawVersion原样独立存储；版本化日汇总另带aggregation:{kind:daily_summary,localDate:YYYY-MM-DD}和source.deviceId；详细记录结构见调用手册 | {acceptedIds,rejected:[{id,code,message}],nextCursor}；HTTP 成功不代表全部记录接收 | 核心服务 |

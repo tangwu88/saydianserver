@@ -78,7 +78,14 @@ export interface CardiovascularReport extends Omit<
   };
   evidence: { key: string; label: string }[];
 }
+export interface CardiovascularShareCard {
+  date: string;
+  age: number | "<30" | ">74" | null;
+  risk10yPercent: number | null;
+  insight: { zh: string; en: string } | null;
+}
 export interface CardiovascularView {
+  shareCard?: CardiovascularShareCard | null;
   risk: CardiovascularRisk;
   pressureOptions: CardiovascularPressure[];
   inputDigest: string;
