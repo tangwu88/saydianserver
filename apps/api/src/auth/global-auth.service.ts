@@ -31,6 +31,10 @@ import {
   sayRingMinimumAgeConsent,
 } from "./global-legal";
 import { businessWritesPaused } from "@saydian/app-contracts";
+import {
+  recordSayRingRegistrationAnalysis,
+  sayRingRegistrationAnalysisNotices,
+} from "./say-ring-analysis-registration";
 import { GlobalWechatAppService } from "./global-wechat-app.service";
 
 @Injectable()
@@ -96,6 +100,9 @@ export class GlobalAuthService {
       verification: { codeLength: 6, expiresIn: 300, retryAfter: 60 },
       consentVersion: legal?.consentVersion ?? null,
       legal: legal?.documents ?? null,
+      ...(product === "say-ring" && legal && registrationOpen
+        ? { registrationAnalysis: await sayRingRegistrationAnalysisNotices(this.prisma, locale) }
+        : {}),
     };
   }
 
@@ -429,6 +436,14 @@ export class GlobalAuthService {
             ageConsent,
             globalConsentSource("global_app_v2", legal),
           );
+          if (legal.product === "say-ring") {
+            await recordSayRingRegistrationAnalysis(
+              tx,
+              user.id,
+              globalLocale(body.locale ?? challenge.locale),
+              body.analysisConsentVersions,
+            );
+          }
           return user.id;
         },
       );

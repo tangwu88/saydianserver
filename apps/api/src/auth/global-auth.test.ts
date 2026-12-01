@@ -48,13 +48,17 @@ function harness() {
           "privacy_policy",
           "say_ring_user_agreement",
           "say_ring_privacy_policy",
+          "health_ai_analysis",
+          "say_ring_sleep_analysis",
         ]
           .filter((documentType) =>
-            where.documentType.in.includes(documentType),
+            typeof where.documentType === "string"
+              ? where.documentType === documentType
+              : where.documentType.in.includes(documentType),
           )
           .map((documentType) => ({
             documentType,
-            version: "v1",
+            version: documentType.endsWith("analysis") ? "ai-v1" : "v1",
             locale: "en",
             contentHtml: "Synthetic test legal text",
             reviewed: true,
@@ -124,6 +128,7 @@ function harness() {
       create: vi.fn(async () => undefined),
       upsert: vi.fn(async () => undefined),
     },
+    healthProfile: { create: vi.fn(async () => undefined) },
     userSession: { updateMany: vi.fn(async () => ({ count: 1 })) },
   };
   const prisma: any = {
@@ -343,6 +348,40 @@ describe("global registration challenges", () => {
     await expect(h.service.capabilities("en", "other-app")).rejects.toThrow(
       "supported product",
     );
+  });
+  it("records only the health AI choice in a verified Say Ring registration", async () => {
+    const h = harness();
+    const capabilities = await h.service.capabilities("en", "say-ring");
+    expect(capabilities.registrationAnalysis).toMatchObject({
+      health: { locale: "en", version: "ai-v1" },
+      sleep: { locale: "en", version: "ai-v1" },
+    });
+    const challenge = await h.service.requestCode({
+      channel: "email",
+      identifier: "analysis-registration@example.com",
+      purpose: "register",
+      locale: "en",
+      product: "say-ring",
+    });
+    await h.service.register({
+      challengeId: challenge.challengeId,
+      code: h.delivery.send.mock.calls[0]![0].code,
+      password: "Synthetic-only-password!",
+      consentVersion: "v1",
+      locale: "en",
+      product: "say-ring",
+      ageConfirmed: true,
+      analysisConsentVersions: { health: "ai-v1" },
+    });
+    expect(h.tx.consentRecord.create.mock.calls.map(([input]: any[]) => input.data.documentType))
+      .toEqual(["say_ring_user_agreement", "say_ring_privacy_policy", "health_ai_analysis"]);
+    expect(h.tx.healthProfile.create).toHaveBeenCalledWith({
+      data: {
+        userId: h.sessions[0],
+        analysisConsentVersion: "ai-v1",
+        analysisConsentedAt: expect.any(Date),
+      },
+    });
   });
   it("Say Ring never exposes unverified registration even when legacy compatibility is enabled", async () => {
     vi.stubEnv("GLOBAL_UNVERIFIED_REGISTRATION_ENABLED", "true");
