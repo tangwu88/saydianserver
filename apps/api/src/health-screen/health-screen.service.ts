@@ -18,6 +18,7 @@ import {
   type ScreenProfile,
   type HealthScreenMeasurementUpdate,
   type HealthScreenUpdates,
+  type CardiovascularBlock,
   type CardiovascularView,
   healthMetricLabel,
   HEALTH_REFERENCE_DEFINITIONS,
@@ -57,6 +58,9 @@ import {
   CARDIOVASCULAR_KIND,
   CARDIOVASCULAR_SETTING,
   CARDIOVASCULAR_TEMPLATE,
+  CN_CARDIO_PRODUCT,
+  RING_CARDIO_PRODUCT,
+  requireRingCardiovascular,
 } from "@saydian/health-domain";
 import { PrismaService } from "../common/prisma.service";
 import { IntegrationSecretsService } from "../common/integration-secrets.service";
@@ -73,6 +77,12 @@ import {
 const TEMPLATE = "member-health-screen-v4-profile-score";
 const GENERAL_ANALYSIS = "GENERAL";
 type AnalysisKind = typeof GENERAL_ANALYSIS | typeof CARDIOVASCULAR_KIND;
+function analysisProductScope(kind: AnalysisKind, sourceProduct?: string): Prisma.MemberHealthAnalysisWhereInput {
+  if (kind === CARDIOVASCULAR_KIND && sourceProduct !== CN_CARDIO_PRODUCT) {
+    return { OR: [{ sourceProduct: null }, { sourceProduct: RING_CARDIO_PRODUCT }] };
+  }
+  return sourceProduct ? { sourceProduct } : {};
+}
 const json = (value: unknown) => value as Prisma.InputJsonValue;
 const uuid = (id: string) => {
   if (
@@ -440,22 +450,27 @@ export class HealthScreenService {
     cardiovascular?: { riskReady: boolean },
     sourceProduct?: string,
   ) {
-    const reasons: string[] = [];
+    const reasons: string[] = [], blocks = new Set<CardiovascularBlock>();
+    const block = (key: CardiovascularBlock, message: string) => {
+      blocks.add(key);
+      reasons.push(message);
+    };
     let consent: string | null = null;
     try {
       consent = await analysisConsent(tx, userId, bypass, false, sourceProduct);
     } catch (e) {
-      if (e instanceof HealthScreenError) reasons.push(e.message);
+      if (e instanceof HealthScreenError) block("consent", e.message);
       else throw e;
     }
     const credits = await availableAnalysisCredits(tx, userId);
     if (!bypass && !covered && credits < 1)
-      reasons.push("没有可用的健康报告次数");
+      block("credits", "没有可用的健康报告次数");
     if (
       !cardiovascular?.riskReady &&
       (facts.coverageDays < 3 || !facts.series.length)
     )
-      reasons.push(
+      block(
+        "data",
         cardiovascular
           ? "完成风险评估，或至少提供3天可用于分析的相关测量记录"
           : "至少需要3天可查看的指标记录；待核实数据仅作描述，不作评估",
@@ -464,9 +479,9 @@ export class HealthScreenService {
       businessWritesPaused(process.env) ||
       !healthReportWorkerEnabled(process.env)
     )
-      reasons.push("健康分析任务当前暂停");
+      block("service", "健康分析任务当前暂停");
     if (/^(true|1)$/i.test(process.env.H5_DEMO_ENABLED || ""))
-      reasons.push("演示环境不调用真实 AI 服务");
+      block("service", "演示环境不调用真实 AI 服务");
     const config = await tx.integrationConfig.findUnique({
         where: { key: "ai" },
       }),
@@ -476,13 +491,14 @@ export class HealthScreenService {
       String(pub.provider || process.env.AI_PROVIDER || "disabled") ===
         "disabled"
     )
-      reasons.push("AI 服务尚未配置");
+      block("service", "AI 服务尚未配置");
     return {
       canGenerate: reasons.length === 0,
       reasons,
       credits,
       consentBypass: bypass,
       creditBypass: bypass,
+      ...(cardiovascular ? { blocks: [...blocks] } : {}),
       consent,
     };
   }
@@ -569,11 +585,13 @@ export class HealthScreenService {
     memberId: string,
     actor: ScreenActor,
     requestId?: string,
+    sourceProduct?: string,
   ) {
     return this.handle(() =>
       this.prisma.$transaction(async (tx) => {
-        const access = await authorizeScreen(tx, actor, uuid(memberId), true);
+        const access = await authorizeScreen(tx, actor, uuid(memberId), true, sourceProduct !== RING_CARDIO_PRODUCT);
         await requireCardiovascular(tx);
+        if (sourceProduct === RING_CARDIO_PRODUCT) await requireRingCardiovascular(tx);
         const row = await tx.memberCardiovascularProfile.findUnique({
           where: { userId: memberId },
         });
@@ -597,6 +615,7 @@ export class HealthScreenService {
     input: unknown,
     actor: ScreenActor,
     requestId?: string,
+    sourceProduct?: string,
   ) {
     return this.handle(async () => {
       uuid(memberId);
@@ -605,8 +624,9 @@ export class HealthScreenService {
         throw new HealthScreenError("writes_paused", "当前暂停资料录入");
       return this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id=${memberId}::uuid FOR UPDATE`;
-        const access = await authorizeScreen(tx, actor, memberId, true);
+        const access = await authorizeScreen(tx, actor, memberId, true, sourceProduct !== RING_CARDIO_PRODUCT);
         await requireCardiovascular(tx);
+        if (sourceProduct === RING_CARDIO_PRODUCT) await requireRingCardiovascular(tx);
         if (!access.bypass && actor.type !== "MEMBER")
           throw new HealthScreenError(
             "forbidden",
@@ -664,8 +684,10 @@ export class HealthScreenService {
             actor,
             memberId,
             true,
+            sourceProduct !== RING_CARDIO_PRODUCT,
           );
           await requireCardiovascular(tx);
+          const ringPolicy = sourceProduct === RING_CARDIO_PRODUCT ? await requireRingCardiovascular(tx) : null;
           const assessment = await cardiovascularAssessment(
             tx,
             member,
@@ -681,11 +703,11 @@ export class HealthScreenService {
             },
           );
           let latest: MemberHealthAnalysis | null = null;
-          if (consent) {
+          if (consent && ringPolicy?.aiEnabled !== false) {
             const where = {
               userId: memberId,
               kind: CARDIOVASCULAR_KIND,
-              ...(sourceProduct ? { sourceProduct } : {}),
+              ...analysisProductScope(CARDIOVASCULAR_KIND, sourceProduct),
               windowDays: days,
               consentSnapshot: consent,
               consentBypass: bypass,
@@ -730,7 +752,10 @@ export class HealthScreenService {
             inputDigest: facts.dataDigest,
             report: latest ? serializeCardiovascularReport(latest) : null,
             reportStale: !!latest && latest.inputDigest !== facts.dataDigest,
-            availability,
+            availability: ringPolicy?.aiEnabled === false
+              ? { ...availability, canGenerate: false, blocks: ["service"] }
+              : availability,
+            ...(ringPolicy ? { trends: { period: facts.period, series: facts.series } } : {}),
           };
         },
         {
@@ -951,6 +976,7 @@ export class HealthScreenService {
     raw: unknown,
     actor: ScreenActor,
     requestId?: string,
+    sourceProduct?: string,
   ) {
     return this.handle(async () => {
       uuid(memberId);
@@ -969,7 +995,8 @@ export class HealthScreenService {
       const { requestKey, ...values } = input;
       const inputDigest = hash([memberId, actor, values]);
       return this.prisma.$transaction(async (tx) => {
-        await authorizeScreen(tx, actor, memberId, true);
+        await authorizeScreen(tx, actor, memberId, true, sourceProduct !== RING_CARDIO_PRODUCT);
+        if (sourceProduct === RING_CARDIO_PRODUCT) await requireRingCardiovascular(tx);
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"health-reference:" + requestKey}, 0))`;
         const existing = await tx.memberHealthReference.findUnique({
           where: { requestKey },
@@ -1259,8 +1286,10 @@ export class HealthScreenService {
             actor,
             memberId,
             true,
+            sourceProduct !== RING_CARDIO_PRODUCT,
           );
           if (selection) await requireCardiovascular(tx);
+          if (sourceProduct === RING_CARDIO_PRODUCT) await requireRingCardiovascular(tx, true);
           const consent = await analysisConsent(tx, memberId, bypass, true, sourceProduct);
           const previous = await tx.memberHealthAnalysis.findUnique({
             where: { requestKey: body.requestKey },
@@ -1269,7 +1298,7 @@ export class HealthScreenService {
             if (
               previous.userId !== memberId ||
               previous.kind !== kind ||
-              (sourceProduct && previous.sourceProduct !== sourceProduct) ||
+              (selection && (sourceProduct === CN_CARDIO_PRODUCT) !== (previous.sourceProduct === CN_CARDIO_PRODUCT)) ||
               previous.actorId !== actor.id ||
               previous.actorType !== actor.type ||
               previous.inputDigest !== body.inputDigest ||
@@ -1322,7 +1351,7 @@ export class HealthScreenService {
             where: {
               userId: memberId,
               kind,
-              ...(sourceProduct ? { sourceProduct } : {}),
+              ...analysisProductScope(kind, sourceProduct),
               inputDigest: facts.dataDigest,
               consentSnapshot: consent,
               consentBypass: bypass,
@@ -1455,15 +1484,16 @@ export class HealthScreenService {
       uuid(memberId);
       uuid(id);
       return this.prisma.$transaction(async (tx) => {
-        const { bypass } = await authorizeScreen(tx, actor, memberId, true);
+        const { bypass } = await authorizeScreen(tx, actor, memberId, true, sourceProduct !== RING_CARDIO_PRODUCT);
         if (kind === CARDIOVASCULAR_KIND) await requireCardiovascular(tx);
+        if (sourceProduct === RING_CARDIO_PRODUCT) await requireRingCardiovascular(tx, true);
         const consent = await analysisConsent(tx, memberId, bypass, false, sourceProduct);
         const result = await tx.memberHealthAnalysis.findFirst({
           where: {
             id,
             userId: memberId,
             kind,
-            ...(sourceProduct ? { sourceProduct } : {}),
+            ...analysisProductScope(kind, sourceProduct),
             consentSnapshot: consent,
             consentBypass: bypass,
           },

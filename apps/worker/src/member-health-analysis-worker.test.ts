@@ -5,6 +5,7 @@ import {
   analysisProviderFacts,
   cardiovascularProviderFacts,
   validateAnalysisContent,
+  validateCardiovascularLanguages,
 } from "./member-health-analysis-worker";
 const now = new Date("2026-11-07T01:00:00Z"),
   a = new ScreenAccumulator(screenPeriod(7, "Asia/Shanghai", now));
@@ -207,5 +208,17 @@ describe("member health analysis provider boundary", () => {
         ...advice, summary: [{ ...advice.summary[0]!, text }],
       }, facts, risk)).toThrow();
     }
+  });
+  it("stores one bilingual result and drops translations that change its evidence", () => {
+    const english = {
+      summary: content.summary.map((item) => ({ ...item, text: "The records provide a reference for later check-ins." })),
+      insights: content.insights.map((item) => ({ ...item, text: "Review the available heart rate records." })),
+      suggestions: content.suggestions.map((item) => ({ ...item, text: "Keep a regular record." })),
+      limitations: ["AI explanation for general wellness."],
+    };
+    expect(validateCardiovascularLanguages({ ...content, english }, facts, risk)).toEqual({ ...content, english });
+    expect(validateCardiovascularLanguages({ ...content, english: {
+      ...english, summary: [{ text: "Look at the risk estimate", evidence: [CARDIOVASCULAR_RISK_EVIDENCE] }],
+    } }, facts, risk)).toEqual(content);
   });
 });

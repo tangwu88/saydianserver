@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **681 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **693 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -189,7 +189,7 @@
 | `POST /api/saydian-app/gift-query/v1/logout` | 退出礼品卡查询 | gift-query | Bearer查询会话；空请求体 | {loggedOut:true} | 撤销本次查询会话 |
 | `POST /api/saydian-app/gift-query/v1/query` | 按卡号批量查询是否兑换 | gift-query | Bearer查询会话；{cardNos}：8开头8位卡号，字符串或字符串数组；去重最多100张 | {items:[{cardNo,status:REDEEMED/NOT_REDEEMED/NOT_FOUND,orderNo:string\|null}],cardCount,redeemedCount,missingCount,queriedAt} | 事务写入结果快照日志后返回；仅查卡号与订单号，无会员/地址/校验码；限流；维护停写时不可查询 |
 
-## V2 App 接口（244）
+## V2 App 接口（256）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -329,6 +329,18 @@
 | `POST /api/saydian-app/v2/member-health-screen/me/cardiovascular/reports` | 生成或复用 AI 心血管报告 | member | {days,inputDigest,requestKey,pressureKey?,restingConfirmed?} | CardiovascularReport；同摘要复用，失败返还；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数 |
 | `GET /api/saydian-app/v2/member-health-screen/me/cardiovascular/reports/:reportId` | 查询 AI 心血管报告 | member | path:reportId；reportId=报告UUID | CardiovascularReport；READY 才包含正文和证据；no-store | 中国站心血管报告开关、当前大屏访问及归属权限、审计；读取前复核当前授权 |
 | `POST /api/saydian-app/v2/member-health-screen/me/logout` | 退出大屏 | member | 大屏专用会话 | loggedOut | 撤销本浏览器大屏凭证 |
+| `GET /api/saydian-app/v2/ring/cardiovascular/status` | 查询 Say Ring 心血管报告开关 | member | 会员 Bearer | {product,enabled,aiEnabled} | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `GET /api/saydian-app/v2/ring/cardiovascular/profile` | 读取本人共享基础资料 | member | 会员 Bearer | ScreenProfileGate | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `POST /api/saydian-app/v2/ring/cardiovascular/profile` | 保存本人共享基础资料 | member | 资料字段与 expectedRevision | ScreenProfileGate | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `GET /api/saydian-app/v2/ring/cardiovascular/risk-profile` | 读取本人四项风险问卷 | member | 会员 Bearer | CardiovascularProfile | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `PATCH /api/saydian-app/v2/ring/cardiovascular/risk-profile` | 保存本人四项风险问卷 | member | {answers,expectedRevision} | CardiovascularProfile | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `POST /api/saydian-app/v2/ring/cardiovascular/references` | 记录本人静息上臂袖带血压 | member | {values:{systolic,diastolic},measuredAt,restingConfirmed:true,requestKey} | HealthReferenceRecord | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `GET /api/saydian-app/v2/ring/cardiovascular/consent` | 读取本人适用的健康 AI 说明 | member | 会员 Bearer | {document,granted} | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `POST /api/saydian-app/v2/ring/cardiovascular/consent` | 由本人同意或撤回共用健康分析授权 | member | {granted,version?} | 授权状态 | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `GET /api/saydian-app/v2/ring/cardiovascular/risk-age` | 获取风险、趋势和当前共享报告 | member | query:*；days、pressureKey、restingConfirmed 查询参数 | CardiovascularView 与 shareCard | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `POST /api/saydian-app/v2/ring/cardiovascular/reports` | 生成或复用共享心血管报告 | member | CardiovascularReportInput | CardiovascularReport | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `GET /api/saydian-app/v2/ring/cardiovascular/reports/:id` | 读取授权范围内的共享心血管报告 | member | path:id；本人报告 ID | CardiovascularReport | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
+| `POST /api/saydian-app/v2/ring/cardiovascular/shares` | 生成七天有效的公开三项结果卡 | member | {days,pressureKey?,restingConfirmed?,inputDigest,reportId?,token,note?} | {id,expiresAt}，公开内容由服务端从本次结果生成 | 中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数 |
 | `GET /api/saydian-app/v2/health/records/:recordId/ecg` | 读取本人私有心电波形 | member | path:recordId；recordId=本人clientRecordId | gzip JSON数值数组；响应头x-content-sha256、x-ecg-sample-rate、x-ecg-sample-count；无公开存储地址；不存在404 | 私有文件存储 |
 | `GET /api/saydian-app/v2/health/capabilities` | 健康同步能力 | member | 无请求体 | {dailySummaryVersions:true,dailySummaryVersion:1}；只表示服务端支持日汇总版本折叠，与普通设备能力无关 | 核心服务 |
 | `POST /api/saydian-app/v2/health/records/batch` | 健康批量同步 | member | header:idempotency-key；HealthBatch：JSON {records:[...]}，1–200 条；Idempotency-Key 8–160 字符必填；source可选origin/measurementSource/rawVersion原样独立存储；版本化日汇总另带aggregation:{kind:daily_summary,localDate:YYYY-MM-DD}和source.deviceId；详细记录结构见调用手册 | {acceptedIds,rejected:[{id,code,message}],nextCursor}；HTTP 成功不代表全部记录接收 | 核心服务 |
@@ -531,7 +543,7 @@
 | `GET /api/saydian-app/admin/v1/account-deletions` | 注销任务列表 | admin: SUPER_ADMIN, CUSTOMER_SERVICE | 无请求体 | 注销任务及遮蔽会员资料；非手动执行删除接口 | 核心服务 |
 | `POST /api/saydian-app/admin/v1/account-deletions/:id/cancel` | 会员确认后撤销尚未执行的注销 | admin: SUPER_ADMIN | path:id；id=注销任务UUID；{expectedUserId,expectedRequestedAt,confirm:true,reason:5至200字}；仅超级管理员 | CANCELLED任务与ACTIVE账号；原资料保留，旧会话保持撤销；已处理或状态变化返回409 | PostgreSQL行锁、原子审计 |
 | `GET /api/saydian-app/admin/v1/settings` | 客服、更新与独立 App 显示设置 | admin | 无请求体 | 按当前部署返回客服/更新设置，含独立say_ring_app_display/cn_app_display显示开关 | 核心服务 |
-| `PATCH /api/saydian-app/admin/v1/settings/:key` | 保存客服、更新或独立 App 显示设置 | admin: SUPER_ADMIN, APP_OPERATIONS | path:key；{value:非空JSON对象,public?:boolean}；更新通过DownloadManifest校验；cn_app_display支持hideAi/sleepAiEnabled/cardiovascularEnabled/cardiovascularAiEnabled严格布尔，旧表单遗漏的专属布尔保留；say_ring_app_display另允许sleepAiEnabled；say_ring_ios_health_display使用schemaVersion:1/五项metrics；独立say_ring_ios_module_display使用schemaVersion:1/modules:{health_library,mall}；另有say_ring_u19_health版本1/readMetrics与manualMetrics仅血压心率血氧，手动须为读取子集；独立项均须expectedUpdatedAt=当前ISO或首次null、严格布尔且必须公开 | 设置对象；独立key锁/版本冲突409/事务操作者及前后快照审计/各自rollback；不改变AI、指标、测量、上传、购买/支付或其他App | 核心服务 |
+| `PATCH /api/saydian-app/admin/v1/settings/:key` | 保存客服、更新或独立 App 显示设置 | admin: SUPER_ADMIN, APP_OPERATIONS | path:key；{value:非空JSON对象,public?:boolean}；更新通过DownloadManifest校验；cn_app_display和say_ring_app_display各自支持hideAi/sleepAiEnabled/cardiovascularEnabled/cardiovascularAiEnabled严格布尔，旧表单遗漏的开关保留；say_ring_ios_health_display使用schemaVersion:1/五项metrics；独立say_ring_ios_module_display使用schemaVersion:1/modules:{health_library,mall}；另有say_ring_u19_health版本1/readMetrics与manualMetrics仅血压心率血氧，手动须为读取子集；独立项均须expectedUpdatedAt=当前ISO或首次null、严格布尔且必须公开 | 设置对象；独立key锁/版本冲突409/事务操作者及前后快照审计/各自rollback；不改变AI、指标、测量、上传、购买/支付或其他App | 核心服务 |
 | `POST /api/saydian-app/admin/v1/settings/say_ring_ios_health_display/rollback` | 恢复上次Say Ring iOS只读指标配置 | admin: SUPER_ADMIN, APP_OPERATIONS | {expectedUpdatedAt:当前设置updatedAt}；仅SUPER_ADMIN/APP_OPERATIONS；固定设置项say_ring_ios_health_display | 恢复上次保存前五项布尔并返回设置对象；版本冲突409，无历史404；事务内保留操作者和前后快照；不改变AI/上传/其他产品 | 现有AppSetting/AuditLog，无迁移；与保存共用数据库锁 |
 | `POST /api/saydian-app/admin/v1/settings/say_ring_ios_module_display/rollback` | 恢复上次Say Ring iOS百科和商城显示 | admin: SUPER_ADMIN, APP_OPERATIONS | {expectedUpdatedAt:当前设置updatedAt}；仅SUPER_ADMIN/APP_OPERATIONS；独立say_ring_ios_module_display | 恢复上次保存前{schemaVersion:1,modules:{health_library,mall}}；冲突409，无历史404；事务审计；不改变五项指标、手动测量、AI、购买/支付或其他产品 | 既有AppSetting/AuditLog，无迁移，与保存共用独立key锁 |
 | `POST /api/saydian-app/admin/v1/settings/cn_health_display/rollback` | 恢复赛电健康上次只读指标配置 | admin: SUPER_ADMIN, APP_OPERATIONS | {expectedUpdatedAt}；仅SUPER_ADMIN/APP_OPERATIONS；独立cn_health_display | 恢复五项布尔；版本冲突409，无历史404；原子审计；不修改Ring/上传/测量 | 既有AppSetting/AuditLog，无迁移 |

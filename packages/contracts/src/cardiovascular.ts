@@ -1,4 +1,10 @@
-import type { HealthScreenDays, MemberAnalysisResult } from "./health-screen";
+import type {
+  HealthAnalysisContent,
+  HealthScreenDays,
+  HealthScreenPeriod,
+  HealthScreenSeries,
+  MemberAnalysisResult,
+} from "./health-screen";
 
 export const CARDIOVASCULAR_QUESTIONS = {
   smoking: "目前是否吸烟",
@@ -77,19 +83,30 @@ export interface CardiovascularReport extends Omit<
     weightKg: number | null;
   };
   evidence: { key: string; label: string }[];
+  english?: HealthAnalysisContent;
 }
+export type CardiovascularBlock = "consent" | "credits" | "data" | "service";
 export interface CardiovascularView {
   risk: CardiovascularRisk;
   pressureOptions: CardiovascularPressure[];
   inputDigest: string;
   report: CardiovascularReport | null;
   reportStale: boolean;
+  trends?: { period: HealthScreenPeriod; series: HealthScreenSeries[] };
   availability: {
     canGenerate: boolean;
     reasons: string[];
     credits: number;
     creditBypass: boolean;
+    blocks?: CardiovascularBlock[];
   };
+}
+
+export interface CardiovascularShareCard {
+  date: string;
+  age: number | "<30" | ">74" | null;
+  risk10yPercent: number | null;
+  insight: { zh: string; en: string } | null;
 }
 export interface CardiovascularQuery {
   days: HealthScreenDays;

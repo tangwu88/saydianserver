@@ -20,6 +20,8 @@ const activeTab = ref("ai");
 const ai = ref({
   hideAi: settings.value[aiKey]?.value?.hideAi === true,
   sleepAiEnabled: settings.value[aiKey]?.value?.sleepAiEnabled === true,
+  cardiovascularEnabled: settings.value[aiKey]?.value?.cardiovascularEnabled === true,
+  cardiovascularAiEnabled: settings.value[aiKey]?.value?.cardiovascularAiEnabled === true,
 });
 const busy = ref(false);
 const refreshing = ref<Record<string, boolean>>({});
@@ -44,6 +46,8 @@ async function refresh(key: string) {
       ai.value = {
         hideAi: current.value?.hideAi === true,
         sleepAiEnabled: current.value?.sleepAiEnabled === true,
+        cardiovascularEnabled: current.value?.cardiovascularEnabled === true,
+        cardiovascularAiEnabled: current.value?.cardiovascularAiEnabled === true,
       };
     }
   } catch {
@@ -102,8 +106,14 @@ async function saveAi() {
             inactive-text="关闭"
           />
         </el-form-item>
+        <el-form-item label="心血管健康报告">
+          <el-switch v-model="ai.cardiovascularEnabled" :disabled="busy" active-text="启用" inactive-text="关闭" />
+        </el-form-item>
+        <el-form-item label="心血管 AI 分析">
+          <el-switch v-model="ai.cardiovascularAiEnabled" :disabled="busy" active-text="启用" inactive-text="关闭" />
+        </el-form-item>
         <el-alert
-          title="睡眠 AI 由独立开关控制；开启后仍须会员在 App 主动确认上传及第三方分析。"
+          title="心血管健康报告沿用中国站健康大屏的总开关和会员资料。心血管 AI 使用同一份会员授权和报告次数。"
           type="info"
           :closable="false"
         />

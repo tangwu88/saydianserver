@@ -8,11 +8,13 @@ import {
 } from "@saydian/app-contracts";
 import type { Prisma } from "@prisma/client";
 import { object } from "./aggregation";
+import { HealthScreenError, screenEnabled } from "./policy";
 
 export const CARDIOVASCULAR_KIND = "CARDIOVASCULAR";
 export const CARDIOVASCULAR_TEMPLATE = "member-cardiovascular-v1";
 export const CARDIOVASCULAR_RISK_EVIDENCE = "framingham_risk";
 export const CARDIOVASCULAR_SETTING = "member_cardiovascular_reports";
+export const RING_CARDIO_PRODUCT = "say-ring";
 export const PRESSURE_WINDOW_DAYS = 90;
 const PAIR_WINDOW_MS = 5 * 60_000;
 
@@ -27,6 +29,31 @@ export async function cardiovascularEnabled(db: Prisma.TransactionClient) {
       )?.value,
     ).enabled === true
   );
+}
+
+export async function ringCardiovascularPolicy(db: Prisma.TransactionClient) {
+  if ((process.env.DEPLOYMENT_SITE || "cn") !== "cn") {
+    return { enabled: false, aiEnabled: false };
+  }
+  const [screen, cardiovascular, setting] = await Promise.all([
+    screenEnabled(db),
+    cardiovascularEnabled(db),
+    db.appSetting.findFirst({
+      where: { key: "say_ring_app_display", public: true },
+      select: { value: true },
+    }),
+  ]);
+  const value = object(setting?.value);
+  const enabled = screen && cardiovascular && value.cardiovascularEnabled === true;
+  return { enabled, aiEnabled: enabled && value.cardiovascularAiEnabled === true };
+}
+
+export async function requireRingCardiovascular(db: Prisma.TransactionClient, ai = false) {
+  const policy = await ringCardiovascularPolicy(db);
+  if (!policy.enabled || (ai && !policy.aiEnabled)) {
+    throw new HealthScreenError("ring_cardiovascular_disabled", "Say Ring 心血管功能暂未开放", 404);
+  }
+  return policy;
 }
 
 const coefficients = {

@@ -14,6 +14,7 @@ export const shareStyles = `
   .brand-ring { width:1.35rem; height:1.35rem; border:.18rem solid #465c59; border-radius:50%; box-shadow:inset 0 0 0 .12rem #fffdf9; background:#e5d9c7 }
   .share-report { display:grid; gap:.85rem }
   .share-report[data-kind="health"] { --hero:#173c39; --hero-end:#285752; --hint:#d8f5e8 }
+  .share-report[data-kind="cardiovascular"] { --hero:#482832; --hero-end:#7d4253; --hint:#fbe6db }
   .share-report[data-kind="workout"] { --hero:#582e29; --hero-end:#794839; --hint:#ffdfc6 }
   .share-report[data-kind="week"] { --hero:#303d33; --hero-end:#4e5942; --hint:#e2efcb }
   .share-hero {
@@ -66,6 +67,9 @@ export const shareStyles = `
   .share-page #stages div { background:transparent; border-radius:0; padding:.1rem 0; min-width:0 }
   .share-page #fields dt, .share-page #stages dt { color:var(--muted); font-size:.89rem }
   .share-page #fields dd, .share-page #stages dd { color:var(--ink); font-variant-numeric:tabular-nums; font-size:1.16rem }
+  .share-page #fields .cardio-insight { grid-column:1/-1; border-inline-start:.25rem solid #a7657b; }
+  .share-page #fields .cardio-insight dd { margin:.25rem 0 0; line-height:1.55; }
+  .cardio-model { margin:0 .25rem; font-size:.82rem; color:var(--muted); line-height:1.5; }
   .share-page #stage-track { background:#e9e6e4; display:flex; gap:.14rem; overflow:hidden; height:.6rem; border-radius:2rem; margin:.85rem 0 .95rem }
   .share-page .stage-deep { --stage-color:#5a4a9f }
   .share-page .stage-light { --stage-color:#766cb3 }
@@ -119,6 +123,7 @@ export const shareLayout = `
       <h2 id="breakdown-title"></h2><div id="stage-track" aria-hidden="true"></div><dl id="stages"></dl>
     </section>
     <dl id="fields" hidden></dl>
+    <p id="cardio-model" class="cardio-model" hidden></p>
   </div>
   <section class="share-reply" id="reply" aria-labelledby="reply-title" hidden>
     <h2 id="reply-title"></h2>
@@ -154,6 +159,12 @@ export const shareClient = String.raw`
     return day && !isNaN(+day) ? calendar.format(day) : date;
   }
   function measureParts(key, value) {
+    if (key === 'cardioInsight') return [label(value.zh, value.en), ''];
+    if (key === 'heartAge') return [typeof value === 'number' ? number.format(value) : value, label('岁','years')];
+    if (key === 'risk10yPercent') {
+      const text = value > 0 && value < .01 ? '<' + number.format(.01) : new Intl.NumberFormat(shareLocale, {maximumFractionDigits:2}).format(value);
+      return [text, '%'];
+    }
     if (typeof value !== 'number') return [key === 'rangeEnd' ? shareDate(value) : String(value), ''];
     const unit = fieldNames[key][2];
     if (unit === 'min') {
@@ -183,7 +194,9 @@ export const shareClient = String.raw`
     }
     const fields = new Map(snapshot.fields
       .filter(field => field && hasOwn(fieldNames,field.key) &&
-        (typeof field.value === 'string' || typeof field.value === 'number'))
+        (typeof field.value === 'string' || typeof field.value === 'number' ||
+          (snapshot.kind === 'cardiovascular' && field.key === 'cardioInsight' &&
+            typeof field.value?.zh === 'string' && typeof field.value?.en === 'string')))
       .map(field => [field.key,field.value]));
     if (!fields.size) throw new Error('Empty share');
 
@@ -257,7 +270,11 @@ export const shareClient = String.raw`
 
     const details = el('fields');
     for (const [key,value] of fields) {
-      if (!included.has(key)) addMeasure(details,key,value);
+      if (!included.has(key)) addMeasure(details,key,value,key === 'cardioInsight' ? 'cardio-insight' : undefined);
+    }
+    if (snapshot.kind === 'cardiovascular' && fields.has('risk10yPercent')) {
+      text('cardio-model',label('基于 Framingham BMI 模型，供健康管理参考。','An estimate from the Framingham BMI model for general wellness.'));
+      el('cardio-model').hidden = false;
     }
     details.hidden = details.childElementCount === 0;
     el('report').hidden = false;
@@ -286,7 +303,9 @@ export const shareClient = String.raw`
     shareState(label('这条分享链接已失效。','This shared link has expired.'),false);
   }
   function allowReactions(visitor) {
-    text('reply-title',label('给好友回一句','Send a little love'));
+    text('reply-title',el('report').dataset.kind === 'cardiovascular'
+      ? label('给 TA 一句鼓励','Send them some encouragement')
+      : label('给好友回一句','Send a little love'));
     let sent = false;
     const actions = el('actions');
     for (const [kind, mark, zh, english] of [

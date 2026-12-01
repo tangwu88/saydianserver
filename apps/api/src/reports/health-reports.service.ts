@@ -200,6 +200,10 @@ export class HealthReportsService {
     });
   }
 
+  analysisConsentDocument(userId: string) {
+    return this.analysisDocument(userId);
+  }
+
   private async analysisDocument(
     userId: string,
     localeInput?: unknown,

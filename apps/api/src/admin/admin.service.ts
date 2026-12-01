@@ -1996,11 +1996,11 @@ export class AdminService {
         typeof value.sleepAiEnabled !== "boolean"
       )
         throw new BadRequestException("睡眠 AI 分析必须为开启或关闭");
-      if (key === "cn_app_display" && value.cardiovascularEnabled !== undefined && typeof value.cardiovascularEnabled !== "boolean") throw new BadRequestException("心血管报告必须为开启或关闭");
-      if (key === "cn_app_display" && value.cardiovascularAiEnabled !== undefined && typeof value.cardiovascularAiEnabled !== "boolean") throw new BadRequestException("心血管AI分析必须为开启或关闭");
+      if (value.cardiovascularEnabled !== undefined && typeof value.cardiovascularEnabled !== "boolean") throw new BadRequestException("心血管报告必须为开启或关闭");
+      if (value.cardiovascularAiEnabled !== undefined && typeof value.cardiovascularAiEnabled !== "boolean") throw new BadRequestException("心血管AI分析必须为开启或关闭");
       value = {
-        ...(key === "cn_app_display" && typeof value.cardiovascularEnabled === "boolean" ? { cardiovascularEnabled: value.cardiovascularEnabled } : {}),
-        ...(key === "cn_app_display" && typeof value.cardiovascularAiEnabled === "boolean" ? { cardiovascularAiEnabled: value.cardiovascularAiEnabled } : {}),
+        ...(typeof value.cardiovascularEnabled === "boolean" ? { cardiovascularEnabled: value.cardiovascularEnabled } : {}),
+        ...(typeof value.cardiovascularAiEnabled === "boolean" ? { cardiovascularAiEnabled: value.cardiovascularAiEnabled } : {}),
         hideAi: value.hideAi,
         ...((key === "say_ring_app_display" || key === "cn_app_display") &&
         typeof value.sleepAiEnabled === "boolean"
@@ -2049,11 +2049,11 @@ export class AdminService {
     }
     if (key === "legacy_app_update")
       value = parseLegacyAppUpdate(value) as unknown as Record<string, unknown>;
-    if (key === "cn_app_display") {
+    if (key === "cn_app_display" || key === "say_ring_app_display") {
       const submitted = value;
       return this.prisma.$transaction(async (tx) => {
         // Serialize old and new admin forms, including the first settings save.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('cn_app_display'))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
         const current = safeObject((await tx.appSetting.findUnique({ where: { key } }))?.value);
         const merged = { ...submitted };
         for (const flag of ["sleepAiEnabled", "cardiovascularEnabled", "cardiovascularAiEnabled"]) {

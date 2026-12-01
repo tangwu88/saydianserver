@@ -318,6 +318,10 @@ export function serializeCardiovascularReport(
     row.cardiovascularSnapshot as unknown as CardiovascularReport["basis"] & {
       risk: CardiovascularRisk;
     };
+  const content = row.status === "READY"
+    ? row.content as unknown as HealthAnalysisContent & { english?: HealthAnalysisContent }
+    : null;
+  const { english, ...original } = content ?? {} as NonNullable<typeof content>;
   return {
     id: row.id,
     status: row.status as CardiovascularReport["status"],
@@ -328,10 +332,8 @@ export function serializeCardiovascularReport(
     risk,
     basis: { answers, heightCm, weightKg },
     evidence: row.evidenceIndex as unknown as { key: string; label: string }[],
-    content:
-      row.status === "READY"
-        ? (row.content as unknown as HealthAnalysisContent)
-        : null,
+    content: content ? original : null,
+    ...(english ? { english } : {}),
     failureReason:
       row.status === "FAILED" || row.status === "REVOKED"
         ? "分析未完成，次数已按规则退回"

@@ -5,6 +5,9 @@ import { sign } from "jsonwebtoken";
 import { UserAuthGuard } from "../common/user-auth.guard";
 import { authAudience, authIssuer } from "../common/deployment-realm";
 import { CnCardiovascularController } from "./cn-cardiovascular.controller";
+import { SayRingCardiovascularController } from "./say-ring-cardiovascular.controller";
+import { RingExperienceService } from "../ring-experience/ring-experience.service";
+import { HealthReportsService } from "../reports/health-reports.service";
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
@@ -1139,6 +1142,97 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
           await db.userSession.update({where:{id:session.id},data:{revokedAt:new Date()}});
           expect((await fetch(root+"/status",{headers})).status).toBe(401);
         } finally { await app.close();await db.userSession.delete({where:{id:session.id}}); }
+      });
+
+      it("shares the same report and one debit with the dashboard, and publishes only the three card fields", async () => {
+        vi.stubEnv("DEPLOYMENT_SITE", "cn");
+        vi.stubEnv("SAY_RING_SHARING_ENABLED", "true");
+        await db.appSetting.upsert({
+          where: { key: "say_ring_app_display" },
+          create: { key: "say_ring_app_display", public: true, value: { hideAi: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true } },
+          update: { public: true, value: { hideAi: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true } },
+        });
+        const store = db as PrismaService;
+        const ring = new RingExperienceService(store);
+        const reports = new HealthReportsService(store);
+        const controller = new SayRingCardiovascularController(svc, store, reports, ring);
+        const self: ScreenActor = { type: "MEMBER", id: otherId };
+        const member = { id: otherId, sessionId: randomUUID() };
+        const request = { requestId: "synthetic-say-ring-cardio" } as never;
+        await db.user.update({ where: { id: otherId }, data: { heightCm: 170 } });
+        await db.reportCreditLedger.create({ data: {
+          userId: otherId, type: "ADMIN_ADJUSTMENT", delta: 2, balanceAfter: 2,
+          sourceType: "qa", sourceId: randomUUID(), idempotencyKey: randomUUID(),
+        } });
+        const riskProfile = await controller.riskProfile(member, request);
+        await controller.saveRiskProfile(member, request, {
+          expectedRevision: riskProfile.revision,
+          answers: { smoking: false, diabetes: false, treated: true, priorCvd: false },
+        });
+        const measured = { values: { systolic: 133, diastolic: 81 }, measuredAt: new Date(Date.now() - 60000).toISOString(), requestKey: randomUUID() };
+        expect(() => controller.saveReference(member, request, measured)).toThrow(/确认/);
+        const ref = await controller.saveReference(member, request, { ...measured, restingConfirmed: true });
+        expect((await controller.saveReference(member, request, { ...measured, restingConfirmed: true })).id).toBe(ref.id);
+        await db.healthRecord.createMany({ data: Array.from({ length: 3 }, (_, i) => ({
+          userId: otherId, metric: "HEART_RATE", clientRecordId: "ring-qa-hr-" + i,
+          observedAt: new Date(Date.now() - (i + 1) * 86_400_000), timezoneOffsetMinutes: 480,
+          values: { bpm: 70 + i }, unit: "bpm", quality: "VALID", sourceOrigin: "watch_history",
+          sourcePlatform: "ios", sourceMetadata: { timeBasis: "sdk" },
+        })) });
+        const query = { days: "7", pressureKey: "reference:" + ref.id };
+        const local = await controller.risk(member, request, query);
+        const screen = await svc.cardiovascularRiskAge(otherId, query, self);
+        expect(local.risk).toMatchObject({ status: "READY", pressure: { systolic: 133, diastolic: 81 } });
+        expect(local.risk).toEqual(screen.risk);
+        expect(local.inputDigest).toBe(screen.inputDigest);
+        expect(local.trends?.series.some((series) => series.metric === "HEART_RATE")).toBe(true);
+        const reportInput = { days: 7, pressureKey: query.pressureKey, inputDigest: local.inputDigest };
+        const [a, b] = await Promise.all([
+          controller.generate(member, request, { ...reportInput, requestKey: randomUUID() }),
+          svc.generateCardiovascular(otherId, { ...reportInput, requestKey: randomUUID() }, self),
+        ]);
+        expect(a.id).toBe(b.id);
+        expect(await db.reportCreditLedger.count({ where: { memberHealthAnalysisId: a.id, type: "CONSUME" } })).toBe(1);
+        expect(await db.outboxEvent.count({ where: { aggregateId: a.id } })).toBe(1);
+        const heart = local.trends!.series.find((series) => series.metric === "HEART_RATE")!;
+        await db.memberHealthAnalysis.update({ where: { id: a.id }, data: {
+          status: "READY", generatedAt: new Date(), content: {
+            summary: [{ text: "SYNTHETIC PRIVATE INPUT", evidence: [heart.key] }], insights: [], suggestions: [], limitations: [],
+            english: { summary: [{ text: "SYNTHETIC PRIVATE TRANSLATION", evidence: [heart.key] }], insights: [], suggestions: [], limitations: [] },
+          },
+        } });
+        const result = await controller.risk(member, request, query);
+        expect((await svc.cardiovascularReport(otherId, a.id, self)).english).toEqual(result.report?.english);
+        expect(result.shareCard).toMatchObject({ risk10yPercent: screen.risk.risk10yPercent, insight: { en: expect.stringContaining("heart rate") } });
+        await expect(controller.report({ ...member, id: userId }, request, a.id)).rejects.toMatchObject({ status: 404 });
+
+        const token = Buffer.alloc(32, 0x51).toString("base64url");
+        const share = { ...reportInput, reportId: a.id, note: "一起散步", token,
+          snapshot: { risk: "injected", basis: "SYNTHETIC PRIVATE INPUT" } };
+        const link = await controller.share(member, request, share);
+        expect((await controller.share(member, request, share)).id).toBe(link.id);
+        const publicView = await ring.openShare({ token });
+        const snapshot = publicView.snapshot as { fields: { key: string }[] };
+        expect(snapshot.fields.map(({ key }) => key)).toEqual(["heartAge", "risk10yPercent", "cardioInsight"]);
+        expect(JSON.stringify(snapshot)).not.toMatch(/SYNTHETIC PRIVATE|injected|treated|systolic|diastolic/);
+        expect(await ring.shareTitle(publicView.titleRef, "en")).toContain("Cardiovascular health · 一起散步");
+        await expect(ring.createShare(otherId, { token, confirmed: true, snapshot })).rejects.toThrow();
+        await ring.react({ token, kind: "cheer", visitor: randomUUID() });
+        expect((await ring.shareReplies(otherId, link.id)).reactions).toEqual([
+          { kind: "cheer", name: null, createdAt: expect.any(Date) },
+        ]);
+        await db.ringShare.update({ where: { id: link.id }, data: { expiresAt: new Date(0) } });
+        await expect(ring.openShare({ token })).rejects.toMatchObject({ status: 404 });
+
+        await db.healthProfile.update({ where: { userId: otherId }, data: { screenName: null } });
+        expect((await controller.risk(member, request, query)).risk.status).toBe("READY");
+        await expect(svc.cardiovascularRiskAge(otherId, query, self)).rejects.toMatchObject({ status: 428 });
+        await db.healthProfile.update({ where: { userId: otherId }, data: { screenName: "合成测评会员", analysisConsentWithdrawn: new Date() } });
+        expect((await controller.risk(member, request, query)).report).toBeNull();
+        await expect(controller.report(member, request, a.id)).rejects.toMatchObject({ status: 403 });
+        vi.stubEnv("DEPLOYMENT_SITE", "us");
+        expect(await controller.status()).toEqual({ product: "say-ring", enabled: false, aiEnabled: false });
+        vi.stubEnv("DEPLOYMENT_SITE", "cn");
       });
     });
   },

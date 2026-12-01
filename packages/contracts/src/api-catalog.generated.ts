@@ -7868,7 +7868,7 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/admin/admin.controller.ts",
       "summary": "保存客服、更新或独立 App 显示设置",
-      "request": "{value:非空JSON对象,public?:boolean}；更新通过DownloadManifest校验；cn_app_display支持hideAi/sleepAiEnabled/cardiovascularEnabled/cardiovascularAiEnabled严格布尔，旧表单遗漏的专属布尔保留；say_ring_app_display另允许sleepAiEnabled；say_ring_ios_health_display使用schemaVersion:1/五项metrics；独立say_ring_ios_module_display使用schemaVersion:1/modules:{health_library,mall}；另有say_ring_u19_health版本1/readMetrics与manualMetrics仅血压心率血氧，手动须为读取子集；独立项均须expectedUpdatedAt=当前ISO或首次null、严格布尔且必须公开",
+      "request": "{value:非空JSON对象,public?:boolean}；更新通过DownloadManifest校验；cn_app_display和say_ring_app_display各自支持hideAi/sleepAiEnabled/cardiovascularEnabled/cardiovascularAiEnabled严格布尔，旧表单遗漏的开关保留；say_ring_ios_health_display使用schemaVersion:1/五项metrics；独立say_ring_ios_module_display使用schemaVersion:1/modules:{health_library,mall}；另有say_ring_u19_health版本1/readMetrics与manualMetrics仅血压心率血氧，手动须为读取子集；独立项均须expectedUpdatedAt=当前ISO或首次null、严格布尔且必须公开",
       "response": "设置对象；独立key锁/版本冲突409/事务操作者及前后快照审计/各自rollback；不改变AI、指标、测量、上传、购买/支付或其他App",
       "dependency": "核心服务",
       "successStatus": 200,
@@ -35663,6 +35663,362 @@ export const apiCatalog: ApiCatalog = {
         "contentType": "application/json",
         "source": "apps/api/src/health-screen/health-screen.service.ts; packages/contracts/src/health-screen.ts; packages/health-domain/src/policy.ts; apps/api/src/health-screen/health-screen.database.test.ts",
         "note": "健康统计/确定性评分/独立异步分析；实际权限和授权由服务端检查。结构复核与本地合成验收不代表真实千问或生产验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.status",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/status",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "查询 Say Ring 心血管报告开关",
+      "request": "会员 Bearer",
+      "response": "{product,enabled,aiEnabled}",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.profile",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "读取本人共享基础资料",
+      "request": "会员 Bearer",
+      "response": "ScreenProfileGate",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.saveProfile",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "保存本人共享基础资料",
+      "request": "资料字段与 expectedRevision",
+      "response": "ScreenProfileGate",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.riskProfile",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/risk-profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "读取本人四项风险问卷",
+      "request": "会员 Bearer",
+      "response": "CardiovascularProfile",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.saveRiskProfile",
+      "method": "PATCH",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/risk-profile",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "保存本人四项风险问卷",
+      "request": "{answers,expectedRevision}",
+      "response": "CardiovascularProfile",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.saveReference",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/references",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "记录本人静息上臂袖带血压",
+      "request": "{values:{systolic,diastolic},measuredAt,restingConfirmed:true,requestKey}",
+      "response": "HealthReferenceRecord",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.consent",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/consent",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "读取本人适用的健康 AI 说明",
+      "request": "会员 Bearer",
+      "response": "{document,granted}",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.saveConsent",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/consent",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "由本人同意或撤回共用健康分析授权",
+      "request": "{granted,version?}",
+      "response": "授权状态",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.risk",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/risk-age",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "*",
+          "type": "RiskQuery",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "获取风险、趋势和当前共享报告",
+      "request": "days、pressureKey、restingConfirmed 查询参数",
+      "response": "CardiovascularView 与 shareCard",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.generate",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/reports",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "生成或复用共享心血管报告",
+      "request": "CardiovascularReportInput",
+      "response": "CardiovascularReport",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.report",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/reports/:id",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "读取授权范围内的共享心血管报告",
+      "request": "本人报告 ID",
+      "response": "CardiovascularReport",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "SayRingCardiovascularController.share",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/ring/cardiovascular/shares",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+      "summary": "生成七天有效的公开三项结果卡",
+      "request": "{days,pressureKey?,restingConfirmed?,inputDigest,reportId?,token,note?}",
+      "response": "{id,expiresAt}，公开内容由服务端从本次结果生成",
+      "dependency": "中国站当前会员；Say Ring 与健康大屏权限同时生效。AI 使用大屏同一份健康分析授权与次数",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/say-ring-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
       }
     },
     {

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException } from "@nestjs/common";
 import { CareStatus, IntegrationState, Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
+import type { CardiovascularShareCard } from "@saydian/app-contracts";
 import { PrismaService } from "../common/prisma.service";
 import { safeObject } from "../common/crypto";
 import { careMetricMap } from "../care/care.service";
@@ -19,6 +20,7 @@ const messageFields = {
   id: true, authorId: true, kind: true, keepQuiet: true, attachment: true, createdAt: true,
 } as const;
 const shareFields = { id: true, snapshot: true, createdAt: true, expiresAt: true } as const;
+const shareReceipt = { id: true, snapshot: true, ownerId: true, product: true, expiresAt: true } as const;
 const reactionFields = { kind: true, name: true, createdAt: true } as const;
 
 @Injectable()
@@ -31,13 +33,47 @@ export class RingExperienceService {
     if (body.confirmed !== true) throw new BadRequestException("请先确认分享内容");
     const snapshot = ringSnapshot(body.snapshot);
     const key = digest(shareToken(body.token));
+    return this.storeShare(ownerId, key, snapshot, product);
+  }
+
+  async createCardiovascularShare(
+    ownerId: string,
+    token: unknown,
+    rawNote: unknown,
+    loadCard: () => Promise<CardiovascularShareCard | null>,
+  ) {
+    ringEnabled("sharing");
+    const key = digest(shareToken(token));
+    const note = cleanText(rawNote ?? "", 140);
+    const existing = await this.db.ringShare.findUnique({ where: { digest: key }, select: shareReceipt });
+    if (existing) return this.confirmShare(existing, ownerId, ringProduct, "cardiovascular", note);
+    const card = await loadCard();
+    if (!card) throw new BadRequestException("有报告结果后即可分享");
+    const fields = [
+      ...(card.age === null ? [] : [{ key: "heartAge", value: card.age }]),
+      ...(card.risk10yPercent === null ? [] : [{ key: "risk10yPercent", value: card.risk10yPercent }]),
+      ...(card.insight === null ? [] : [{ key: "cardioInsight", value: card.insight }]),
+    ];
+    return this.storeShare(ownerId, key, { kind: "cardiovascular", date: card.date, note, fields }, ringProduct);
+  }
+
+  private async storeShare(ownerId: string, key: string, snapshot: Prisma.InputJsonObject, product: RingProduct) {
     const expiresAt = new Date(Date.now() + 7 * dayMs);
     const row = await this.db.ringShare.upsert({
       where: { digest: key }, update: {},
       create: { product, ownerId, digest: key, snapshot, expiresAt },
-      select: { id: true, expiresAt: true, ownerId: true, product: true },
+      select: shareReceipt,
     });
-    if (row.product !== product || row.ownerId !== ownerId || +row.expiresAt <= Date.now()) {
+    return this.confirmShare(row, ownerId, product, snapshot.kind, snapshot.note);
+  }
+
+  private confirmShare(
+    row: Prisma.RingShareGetPayload<{ select: typeof shareReceipt }>,
+    ownerId: string, product: RingProduct, kind: unknown, note: unknown,
+  ) {
+    const previous = safeObject(row.snapshot);
+    if (row.product !== product || row.ownerId !== ownerId || +row.expiresAt <= Date.now() ||
+        (kind === "cardiovascular" && (previous.kind !== kind || previous.note !== note))) {
       throw new ConflictException("请重新生成分享链接");
     }
     return { id: row.id, expiresAt: row.expiresAt };
