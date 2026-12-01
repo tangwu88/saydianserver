@@ -11,3 +11,9 @@
 本地定向健康域50、API后台34、管理UI84通过。一次错误的pnpm筛选器未匹配包并返回0，未计作通过，改用实际apps/admin-web目录执行并通过。首轮全量测试中，兼容入口动态标签不再包含原静态文本，导致既有模板断言失败；兼容入口保留原标签，实际CN面板明确通用AI、专属开关及说明，复测全仓成功。相关失败日志保留server-test.log及admin-ui-targeted.log。
 
 最终pnpm typecheck、pnpm test、pnpm build、pnpm api:docs:check、pnpm tools:test和git diff --check通过，源代码无结构迁移。实际数据库API27/Worker9在本地跳过，必须以新CI为准。生产只读基线已保存：hideAi=true、sleepAiEnabled=true、cardiovascularEnabled=true，双总开关true，16项集成，专项说明已经审阅发布。尚未改生产开关、真实会员授权或次数；发布后实际回执另记。
+
+## 主线并发更新的保留
+
+发布前再次fetch发现main已新增b8a5b3e客服首次咨询自动回复，立即停止原推送，先提交本轮9a3d3ae checkpoint，再无冲突合并origin/main为e5c3f38，保留新增客服界面、策略、测试及CI实库步骤，不覆盖或强推。随后重新执行全部服务器门禁。该主线CI46569890559与自动部署均已成功，确认当前注册表通道已恢复；因此实际发布改为标准[deploy cn only]自动路径，先前考虑的跳过自动/备用通道计划不执行，只有发生真实失败时才复用原镜像恢复。
+
+合并b8a5b3e后再次串行typecheck、test、build、api:docs:check、tools:test及diff检查全部通过；API1751成功/132环境跳过，Worker176成功/9数据库跳过，健康域50及后台357、伙伴86、商城223通过。日志server-merged-*.log保留；此前未合并版门禁不替代此次结果。
