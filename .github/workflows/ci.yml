@@ -126,6 +126,21 @@ jobs:
           pnpm db:deploy
           RUN_RING_EXPERIENCE_DATABASE_TESTS=1 pnpm --filter @saydian/app-api exec vitest run src/ring-experience/ring-experience.database.test.ts --maxWorkers=1 --testTimeout=20000
           RUN_LOCAL_DATABASE_TESTS=1 pnpm --filter @saydian/app-api exec vitest run src/cycle/cycle-diary.database.test.ts src/cycle/cn-cycle.database.test.ts --maxWorkers=1 --testTimeout=20000
+      - name: Isolated support first-inquiry auto reply on PostgreSQL
+        run: |
+          support_container="support-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          trap 'docker rm -f "$support_container" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$support_container" -e POSTGRES_USER=sayring_qa \
+            -e POSTGRES_PASSWORD=local-support-fixture-password -e POSTGRES_DB=say_ring_support_test \
+            -p 127.0.0.1::5432 postgres:16-alpine
+          support_port="$(docker port "$support_container" 5432/tcp | sed 's/.*://')"
+          for attempt in {1..30}; do
+            if docker exec "$support_container" pg_isready -h 127.0.0.1 -U sayring_qa -d say_ring_support_test; then break; fi
+            sleep 1
+          done
+          export DATABASE_URL="postgresql://sayring_qa:local-support-fixture-password@127.0.0.1:${support_port}/say_ring_support_test?schema=public"
+          pnpm db:deploy
+          RUN_SAY_RING_SUPPORT_DATABASE_TESTS=1 pnpm --filter @saydian/app-api exec vitest run src/support/online-support.database.test.ts -t 'greets a first inquiry' --maxWorkers=1 --testTimeout=20000
       - name: API smoke test
         run: |
           node apps/api/dist/main.js > api-smoke.log 2>&1 &

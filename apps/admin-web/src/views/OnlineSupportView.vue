@@ -28,6 +28,9 @@ import SupportPrivateImage from "../components/SupportPrivateImage.vue";
 
 type Settings = {
   enabled: boolean;
+  autoReplyEnabled: boolean;
+  autoReplyText: string;
+  autoReplyTextEn: string;
   whatsappEnabled: boolean;
   whatsapp: string | null;
   faqCategories: { "zh-Hans": string | null; en: string | null };
@@ -687,6 +690,29 @@ onBeforeUnmount(() => {
       <el-form v-if="settings" label-position="top"
         ><el-form-item label="启用在线客服"
           ><el-switch v-model="settings.enabled" /></el-form-item
+        ><el-form-item label="首次咨询自动回复"
+          ><el-switch v-model="settings.autoReplyEnabled" />
+          <p>
+            每个会话收到客户第一条文字或图片时回复一次；人工已接入时不发送。启用后不补发到已有咨询。
+          </p> </el-form-item
+        ><el-form-item label="中文自动回复文案"
+          ><el-input
+            v-model="settings.autoReplyText"
+            type="textarea"
+            :rows="3"
+            :maxlength="1000"
+            show-word-limit
+            placeholder="您好，已收到您的咨询，客服会尽快回复。您可以先描述遇到的问题，并提供戒指型号。"
+          /> </el-form-item
+        ><el-form-item label="英文自动回复文案（选填）"
+          ><el-input
+            v-model="settings.autoReplyTextEn"
+            type="textarea"
+            :rows="3"
+            :maxlength="1000"
+            show-word-limit
+            placeholder="留空时，英文会话使用中文文案"
+          /> </el-form-item
         ><el-form-item label="向英文用户显示 WhatsApp"
           ><el-switch v-model="settings.whatsappEnabled" /></el-form-item
         ><el-form-item label="官方 WhatsApp 号码或链接"
