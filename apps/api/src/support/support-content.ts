@@ -34,6 +34,25 @@ export function parseSupportConfig(input: unknown) {
     ? body.guideCategoryIds
     : [];
   const url = whatsappUrl(body.whatsapp);
+  for (const field of ["autoReplyText", "autoReplyTextEn"]) {
+    if (
+      body[field] !== undefined &&
+      (typeof body[field] !== "string" ||
+        (body[field] as string).length > 1000 ||
+        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(
+          body[field] as string,
+        ))
+    ) {
+      throw new BadRequestException("自动回复文案须为1000字以内的纯文本");
+    }
+  }
+  if (
+    (body.autoReplyEnabled !== undefined &&
+      typeof body.autoReplyEnabled !== "boolean") ||
+    (body.autoReplyEnabled === true && !String(body.autoReplyText ?? "").trim())
+  ) {
+    throw new BadRequestException("启用自动回复时，请填写中文回复文案");
+  }
   if (
     Object.keys(body).some(
       (k) =>
@@ -43,6 +62,9 @@ export function parseSupportConfig(input: unknown) {
           "whatsapp",
           "faqCategories",
           "guideCategoryIds",
+          "autoReplyEnabled",
+          "autoReplyText",
+          "autoReplyTextEn",
         ].includes(k),
     ) ||
     typeof body.enabled !== "boolean" ||
@@ -64,6 +86,13 @@ export function parseSupportConfig(input: unknown) {
   }
   return {
     enabled: body.enabled,
+    autoReplyEnabled: body.autoReplyEnabled === true,
+    autoReplyText:
+      typeof body.autoReplyText === "string" ? body.autoReplyText.trim() : "",
+    autoReplyTextEn:
+      typeof body.autoReplyTextEn === "string"
+        ? body.autoReplyTextEn.trim()
+        : "",
     whatsappEnabled: body.whatsappEnabled,
     whatsapp: url,
     faqCategories: {
@@ -72,6 +101,31 @@ export function parseSupportConfig(input: unknown) {
     },
     guideCategoryIds: [...new Set(guides as string[])],
   };
+}
+
+export function supportFirstReply(
+  config: ReturnType<typeof parseSupportConfig>,
+  row: {
+    lastCustomerSeq: number;
+    state: string;
+    assignedAdminId: string | null;
+    locale: string;
+  },
+): string | null {
+  if (
+    !config.enabled ||
+    !config.autoReplyEnabled ||
+    row.lastCustomerSeq !== 0 ||
+    row.state === "human" ||
+    row.state === "closed" ||
+    row.assignedAdminId
+  )
+    return null;
+  const english = row.locale === "en";
+  const text = english
+    ? config.autoReplyTextEn || config.autoReplyText
+    : config.autoReplyText;
+  return text ? (english ? "[Auto reply] " : "【自动回复】") + text : null;
 }
 
 export function supportPlainText(html: string): string {

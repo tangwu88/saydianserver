@@ -687,6 +687,138 @@ describe.runIf(process.env.RUN_SAY_RING_SUPPORT_DATABASE_TESTS === "1")(
       }
     });
 
+    it("greets a first inquiry exactly once across retries, concurrent sends and config changes", async () => {
+      const ops = await operator("APP_OPERATIONS");
+      const saved = (await json(adminBase + "/config", ops)).config;
+      const put = (extra: object) =>
+        json(
+          adminBase + "/config",
+          ops,
+          { ...saved, enabled: true, ...extra },
+          { method: "PUT" },
+        );
+      try {
+        await put({ autoReplyEnabled: false });
+        const old = await newGuest(),
+          oldPath = base + "/conversations/" + old.conversation.id;
+        await json(oldPath + "/messages", old.token, {
+          clientMessageId: randomUUID(),
+          body: "Synthetic old inquiry",
+          aiAllowed: false,
+        });
+        await put({
+          autoReplyEnabled: true,
+          autoReplyText: "合成接待文案",
+          autoReplyTextEn: "Synthetic welcome",
+        });
+        await json(oldPath + "/messages", old.token, {
+          clientMessageId: randomUUID(),
+          body: "Synthetic followup",
+          aiAllowed: false,
+        });
+        expect(
+          (await json(oldPath, old.token)).messages.filter(
+            (m: any) => m.sender === "ai",
+          ),
+        ).toHaveLength(0);
+        const guest = await newGuest(),
+          path = base + "/conversations/" + guest.conversation.id;
+        const message = {
+          clientMessageId: randomUUID(),
+          body: "Synthetic first inquiry",
+          aiAllowed: false,
+        };
+        await Promise.all([
+          json(path + "/messages", guest.token, message),
+          json(path + "/messages", guest.token, message),
+          json(path + "/messages", guest.token, {
+            ...message,
+            clientMessageId: randomUUID(),
+            body: "Synthetic second inquiry",
+          }),
+        ]);
+        const snapshot = await json(path, guest.token);
+        expect(snapshot.messages.map((m: any) => m.seq)).toEqual([1, 2, 3]);
+        const replay = await stream(path + "/events?after=0", guest.token);
+        await replay.until((value: any) =>
+          value.messages?.some(
+            (m: any) => m.body === "[Auto reply] Synthetic welcome",
+          ),
+        );
+        replay.stop();
+        expect(
+          snapshot.messages.filter((m: any) => m.sender === "ai"),
+        ).toMatchObject([{ body: "[Auto reply] Synthetic welcome", seq: 2 }]);
+        expect(
+          (
+            await prisma.supportConversation.findUniqueOrThrow({
+              where: { id: guest.conversation.id },
+            })
+          ).lastCustomerSeq,
+        ).toBe(3);
+        await json(path + "/messages", guest.token, message);
+        expect((await json(path, guest.token)).messages).toHaveLength(3);
+        const human = await newGuest(),
+          humanPath = base + "/conversations/" + human.conversation.id;
+        await json(humanPath + "/handoff", human.token, {});
+        await json(
+          adminBase + "/conversations/" + human.conversation.id + "/transition",
+          staff,
+          { action: "accept" },
+        );
+        await json(humanPath + "/messages", human.token, {
+          ...message,
+          clientMessageId: randomUUID(),
+        });
+        expect(
+          (await json(humanPath, human.token)).messages.filter(
+            (m: any) => m.sender === "ai",
+          ),
+        ).toHaveLength(0);
+        const aiGuest = await newGuest();
+        const aiPath = base + "/conversations/" + aiGuest.conversation.id;
+        await json(aiPath + "/messages", aiGuest.token, {
+          ...message,
+          clientMessageId: randomUUID(),
+          aiAllowed: true,
+        });
+        expect((await json(aiPath, aiGuest.token)).conversation.state).toBe(
+          "ai",
+        );
+        expect(
+          await prisma.supportMessage.count({
+            where: {
+              conversationId: aiGuest.conversation.id,
+              sender: "customer",
+              aiAvailableAt: { not: null },
+            },
+          }),
+        ).toBe(1);
+        const imageGuest = await newGuest();
+        const imagePath = base + "/conversations/" + imageGuest.conversation.id;
+        const image = await sharp({
+          create: { width: 12, height: 12, channels: 3, background: "#268897" },
+        })
+          .png()
+          .toBuffer();
+        const form = new FormData();
+        form.append("clientMessageId", randomUUID());
+        form.append(
+          "file",
+          new Blob([Uint8Array.from(image)], { type: "image/png" }),
+          "synthetic.png",
+        );
+        await json(imagePath + "/attachments", imageGuest.token, form);
+        expect(
+          (await json(imagePath, imageGuest.token)).messages.filter(
+            (m: any) => m.sender === "ai",
+          ),
+        ).toHaveLength(1);
+      } finally {
+        await json(adminBase + "/config", ops, saved, { method: "PUT" });
+      }
+    });
+
     it("accepts one reserved first connection in either schema without crossing accounts", async () => {
       const config = await json(
         base + "/sync-diagnostics/config?product=say-ring",
@@ -700,26 +832,44 @@ describe.runIf(process.env.RUN_SAY_RING_SUPPORT_DATABASE_TESTS === "1")(
       });
       const post = base + "/sync-diagnostics";
       const reserve = post + "/first-connection";
-      const first = { ...diagnostic, mode: "first_connection", connectionKind: "first" };
+      const first = {
+        ...diagnostic,
+        mode: "first_connection",
+        connectionKind: "first",
+      };
       expect(await json(post, member, diagnostic)).toMatchObject({
-        accepted: false, reason: "first_connection_only",
+        accepted: false,
+        reason: "first_connection_only",
       });
-      expect(await json(reserve, member, {
-        product: "say-ring", connectionId: first.connectionId,
-      })).toMatchObject({ accepted: true });
+      expect(
+        await json(reserve, member, {
+          product: "say-ring",
+          connectionId: first.connectionId,
+        }),
+      ).toMatchObject({ accepted: true });
       expect(await json(post, foreign, first)).toMatchObject({
-        accepted: false, reason: "collection_not_active",
+        accepted: false,
+        reason: "collection_not_active",
       });
       expect(await json(post, member, first)).toMatchObject({ accepted: true });
-      expect(await json(post, member, first)).toMatchObject({ accepted: true, duplicate: true });
-      expect(await json(post, member, { ...first, reportId: randomUUID() })).toMatchObject({
-        accepted: false, reason: "already_reported",
+      expect(await json(post, member, first)).toMatchObject({
+        accepted: true,
+        duplicate: true,
+      });
+      expect(
+        await json(post, member, { ...first, reportId: randomUUID() }),
+      ).toMatchObject({
+        accepted: false,
+        reason: "already_reported",
       });
       const { phone: _, connectionKind: __, ...old } = first;
       const otherConnectionId = randomUUID();
-      expect(await json(reserve, foreign, {
-        product: "say-ring", connectionId: otherConnectionId,
-      })).toMatchObject({ accepted: true });
+      expect(
+        await json(reserve, foreign, {
+          product: "say-ring",
+          connectionId: otherConnectionId,
+        }),
+      ).toMatchObject({ accepted: true });
       expect(
         await json(post, foreign, {
           ...old,

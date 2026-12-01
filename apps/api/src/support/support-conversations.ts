@@ -21,6 +21,7 @@ import { memberSyncDiagnostics, parseSyncDiagnostic } from "./sync-diagnostics";
 import { SupportAi } from "./support-ai";
 import {
   SupportContent,
+  supportFirstReply,
   supportLocale,
   supportProduct,
 } from "./support-content";
@@ -549,6 +550,10 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
         body.aiAllowed === true;
       const waiting = !staff && row.state === "ai" && !askAi;
       const seq = row.lastSeq + 1;
+      const firstReply =
+        !staff && row.lastCustomerSeq === 0
+          ? supportFirstReply(await this.config.config(), row)
+          : null;
       const message = await tx.supportMessage.create({
         data: {
           conversationId: id,
@@ -563,10 +568,23 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
         },
         select: messageFields,
       });
+      if (firstReply) {
+        // Same row lock/transaction as the first accepted customer message.
+        // Retries return above; concurrent sends cannot emit another greeting.
+        await tx.supportMessage.create({
+          data: {
+            conversationId: id,
+            seq: seq + 1,
+            sender: "ai",
+            body: firstReply,
+          },
+        });
+      }
       await tx.supportConversation.update({
         where: { id },
         data: {
-          lastSeq: seq,
+          lastSeq: firstReply ? seq + 1 : seq,
+          ...(firstReply ? { lastReplySeq: seq + 1 } : {}),
           ...(staff ? { lastReplySeq: seq } : { lastCustomerSeq: seq }),
           ...(waiting ? { state: "waiting" } : {}),
         },
