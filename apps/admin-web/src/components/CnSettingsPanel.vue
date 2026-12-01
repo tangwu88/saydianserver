@@ -18,6 +18,8 @@ const activeTab = ref("ai");
 const ai = ref({
   hideAi: settings.value[aiKey]?.value?.hideAi === true,
   sleepAiEnabled: settings.value[aiKey]?.value?.sleepAiEnabled === true,
+  cardiovascularEnabled: settings.value[aiKey]?.value?.cardiovascularEnabled === true,
+  cardiovascularAiEnabled: settings.value[aiKey]?.value?.cardiovascularAiEnabled === true,
 });
 const busy = ref(false);
 const refreshing = ref<Record<string, boolean>>({});
@@ -42,6 +44,8 @@ async function refresh(key: string) {
       ai.value = {
         hideAi: current.value?.hideAi === true,
         sleepAiEnabled: current.value?.sleepAiEnabled === true,
+        cardiovascularEnabled: current.value?.cardiovascularEnabled === true,
+        cardiovascularAiEnabled: current.value?.cardiovascularAiEnabled === true,
       };
     }
   } catch {
@@ -84,7 +88,7 @@ async function saveAi() {
           type="info"
           :closable="false"
         />
-        <el-form-item label="隐藏 AI 内容">
+        <el-form-item label="隐藏通用 AI 内容">
           <el-switch
             v-model="ai.hideAi"
             :disabled="busy"
@@ -92,6 +96,13 @@ async function saveAi() {
             inactive-text="显示"
           />
         </el-form-item>
+        <el-form-item label="心血管健康报告">
+          <el-switch v-model="ai.cardiovascularEnabled" :disabled="busy" active-text="开放APP报告" inactive-text="关闭" />
+        </el-form-item>
+        <el-form-item label="心血管 AI 分析">
+          <el-switch v-model="ai.cardiovascularAiEnabled" :disabled="busy" active-text="启用" inactive-text="关闭" />
+        </el-form-item>
+        <el-alert title="心血管 AI 由独立开关控制，不受“隐藏通用 AI”影响。报告总入口关闭时不会执行；开启后仍须本人专项授权、确认次数并具备合格数据。需1065或更新的安卓版；其他端须安装支持此功能的版本。" type="info" :closable="false" />
         <el-form-item label="睡眠 AI 分析">
           <el-switch
             v-model="ai.sleepAiEnabled"

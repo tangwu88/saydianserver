@@ -11,7 +11,7 @@ const [aiKey, healthKey, moduleKey] = cnDisplaySettingKeys;
 const initial = () => [
   {
     key: aiKey,
-    value: { hideAi: true, sleepAiEnabled: true },
+    value: { hideAi: true, sleepAiEnabled: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true },
     updatedAt: "2026-10-18T01:00:00Z",
   },
   {
@@ -119,7 +119,7 @@ describe("赛电健康 unified settings entry", () => {
 
   it("opens without writing and saves only AI fields while retaining edits in other sections", async () => {
     const h = harness();
-    expect(h.ai.value).toEqual({ hideAi: true, sleepAiEnabled: true });
+    expect(h.ai.value).toEqual({ hideAi: true, sleepAiEnabled: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true });
     expect(h.api.patch).not.toHaveBeenCalled();
     expect(h.api.get).not.toHaveBeenCalled();
     const health = h.settings.value[healthKey];
@@ -129,7 +129,7 @@ describe("赛电健康 unified settings entry", () => {
         data: [
           {
             key: aiKey,
-            value: { hideAi: false, sleepAiEnabled: true },
+            value: { hideAi: false, sleepAiEnabled: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true },
             updatedAt: "2026-10-19T00:00:00Z",
           },
           {
@@ -142,7 +142,7 @@ describe("赛电健康 unified settings entry", () => {
     });
     await h.saveAi();
     expect(h.api.patch).toHaveBeenCalledExactlyOnceWith(`/settings/${aiKey}`, {
-      value: { hideAi: false, sleepAiEnabled: true },
+      value: { hideAi: false, sleepAiEnabled: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true },
       public: true,
     });
     expect(h.settings.value[healthKey]).toBe(health);

@@ -12,6 +12,7 @@ afterEach(() => vi.unstubAllEnvs());
 function db(
   flags: Record<string, unknown> = {
     cardiovascularEnabled: true,
+    cardiovascularAiEnabled: true,
     hideAi: false,
   },
   metrics: unknown = undefined,
@@ -51,7 +52,7 @@ describe("CN cardiovascular product policy", () => {
     );
   });
   it("retains deterministic assessment when this app hides AI", async () => {
-    const h = db({ cardiovascularEnabled: true, hideAi: true });
+    const h = db({ cardiovascularEnabled: true, cardiovascularAiEnabled: false, hideAi: true });
     expect(await requireCnCardiovascular(h as never)).toEqual({
       enabled: true,
       aiEnabled: false,
@@ -59,6 +60,13 @@ describe("CN cardiovascular product policy", () => {
     await expect(requireCnCardiovascular(h as never, true)).rejects.toThrow(
       "AI",
     );
+  });
+  it.each([true, false])("allows independent cardio AI while generic hideAi is %s", async hideAi => {
+    expect(await requireCnCardiovascular(db({ cardiovascularEnabled: true, cardiovascularAiEnabled: true, hideAi }) as never, true)).toEqual({ enabled: true, aiEnabled: true });
+  });
+  it.each([undefined, null, "true", false])("never inherits generic AI for an absent or invalid independent flag %s", async cardiovascularAiEnabled => {
+    const h = db({ cardiovascularEnabled: true, cardiovascularAiEnabled, hideAi: false });
+    expect((await cnCardiovascularPolicy(h as never)).aiEnabled).toBe(false);
   });
   it("never enables the app feature at the US site", async () => {
     vi.stubEnv("DEPLOYMENT_SITE", "us");

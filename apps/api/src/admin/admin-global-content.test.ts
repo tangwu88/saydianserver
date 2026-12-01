@@ -55,6 +55,7 @@ function sayRingManifest() {
 function harness() {
   const appSetting = {
     findMany: vi.fn().mockResolvedValue([]),
+    findUnique: vi.fn().mockResolvedValue(null),
     upsert: vi.fn(async (args: any) => args.create),
   };
   const legalDocument = {
@@ -77,7 +78,7 @@ function harness() {
     upsert: vi.fn().mockResolvedValue({}),
     findUnique: vi.fn().mockResolvedValue({ integrationKey: "say_ring_amap" }),
   };
-  const tx = { appSetting, legalDocument, globalLegalDocument, integrationConfig, integrationSecret };
+  const tx = { appSetting, legalDocument, globalLegalDocument, integrationConfig, integrationSecret, $executeRaw: vi.fn().mockResolvedValue(1) };
   const prisma = {
     ...tx,
     $transaction: vi.fn(async (callback: any) => callback(tx)),
@@ -471,6 +472,19 @@ describe("global administrator legal-document data source", () => {
 });
 
 describe("CN display settings administration", () => {
+  it("retains independent cardio switches when an older form only saves generic AI", async () => {
+    const h = harness();
+    h.appSetting.findUnique.mockResolvedValue({ value: { hideAi: true, sleepAiEnabled: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true, privateNote: "discard" } } as never);
+    const result = await h.service.updateSetting("cn_app_display", { value: { hideAi: false } });
+    expect(result.value).toEqual({ hideAi: false, sleepAiEnabled: true, cardiovascularEnabled: true, cardiovascularAiEnabled: true });
+    expect(h.appSetting.findUnique).toHaveBeenCalledWith({ where: { key: "cn_app_display" } });
+  });
+  it("saves the independent switch without opening generic AI and rejects nonboolean values", async () => {
+    const h = harness();
+    const result = await h.service.updateSetting("cn_app_display", { value: { hideAi: true, cardiovascularEnabled: true, cardiovascularAiEnabled: false } });
+    expect(result.value).toEqual({ hideAi: true, cardiovascularEnabled: true, cardiovascularAiEnabled: false });
+    expect(() => h.service.updateSetting("cn_app_display", { value: { hideAi: true, cardiovascularAiEnabled: "true" } })).toThrow();
+  });
   it.each([true, false])("saves only its own boolean %s", async (hideAi) => {
     const h = harness();
     const result = await h.service.updateSetting("cn_app_display", {

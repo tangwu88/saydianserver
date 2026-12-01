@@ -845,7 +845,7 @@ async function openEdit(row: Row): Promise<void> {
     audienceUserIds: Array.isArray(row.audience?.userIds) ? row.audience.userIds.join("\n") : "",
   };
   if (requestedResource === "legal-documents") Object.assign(nextForm, legalDocumentEditorFromRow(row));
-  if (isAppDisplaySetting(row.key)) { nextForm.cardiovascularEnabled = row.value?.cardiovascularEnabled === true; nextForm.hideAi = row.value?.hideAi === true; nextForm.sleepAiEnabled = row.value?.sleepAiEnabled === true; }
+  if (isAppDisplaySetting(row.key)) { nextForm.cardiovascularEnabled = row.value?.cardiovascularEnabled === true; nextForm.cardiovascularAiEnabled = row.value?.cardiovascularAiEnabled === true; nextForm.hideAi = row.value?.hideAi === true; nextForm.sleepAiEnabled = row.value?.sleepAiEnabled === true; }
   if (isGlobalSupportSetting(row.key)) nextForm.supportEditor = supportEditorFromValue(row.value);
   if (isAppUpdateSetting(row.key)) {
     try {
@@ -1106,7 +1106,7 @@ async function save(): Promise<void> {
               configured: form.value.value?.configured === true,
             }
           : isAppDisplaySetting(form.value.key)
-            ? { ...(form.value.key === "cn_app_display" ? { cardiovascularEnabled: form.value.cardiovascularEnabled === true } : {}), hideAi: form.value.hideAi === true, ...(form.value.key === "say_ring_app_display" ? { sleepAiEnabled: form.value.sleepAiEnabled === true } : {}) }
+            ? { ...(form.value.key === "cn_app_display" ? { cardiovascularEnabled: form.value.cardiovascularEnabled === true, cardiovascularAiEnabled: form.value.cardiovascularAiEnabled === true } : {}), hideAi: form.value.hideAi === true, ...(["say_ring_app_display", "cn_app_display"].includes(form.value.key) ? { sleepAiEnabled: form.value.sleepAiEnabled === true } : {}) }
             : isAppUpdateSetting(form.value.key)
               ? downloadEditorToManifest(form.value.key, form.value.downloadEditor as DownloadManifestEditor)
               : JSON.parse(String(form.value.valueText || "{}"));
@@ -2125,9 +2125,10 @@ onBeforeUnmount(() => {
           <template v-else-if="isAppDisplaySetting(form.key)">
             <el-form-item label="隐藏 AI 内容"><el-switch v-model="form.hideAi" active-text="隐藏" inactive-text="显示" /></el-form-item>
             <el-form-item v-if="form.key === 'cn_app_display'" label="心血管健康报告"><el-switch v-model="form.cardiovascularEnabled" active-text="开放APP报告" inactive-text="关闭" /></el-form-item>
+            <el-form-item v-if="form.key === 'cn_app_display'" label="心血管 AI 分析"><el-switch v-model="form.cardiovascularAiEnabled" active-text="启用" inactive-text="关闭" /></el-form-item>
             <el-form-item v-if="form.key === 'say_ring_app_display'" label="AI 睡眠报告"><el-switch v-model="form.sleepAiEnabled" active-text="开启睡眠评分与报告" inactive-text="关闭" /></el-form-item>
             <el-alert v-if="form.key === 'say_ring_app_display'" title="睡眠 AI 由独立开关控制；开启后仍须会员在 App 主动确认上传及第三方分析。不会同时开启其他 AI 入口。" type="info" :closable="false" />
-            <el-alert :title="form.key === 'cn_app_display' ? '仅控制 Saydian赛电（cc.saidian.app / cc.saidian.app.hm）的 AI 入口和内容，不影响 Say Ring 或其他 App。需安装支持此设置的新版 App，重新打开或回到前台时刷新。' : '隐藏开关控制 AI 问答和综合健康报告，不影响独立的睡眠报告开关。保存后 App 会在重新打开或回到前台时刷新设置。'" type="info" :closable="false" show-icon />
+            <el-alert :title="form.key === 'cn_app_display' ? '仅控制本APP；心血管AI使用独立开关，不受通用隐藏AI影响。关闭报告总入口会同时关闭心血管AI。仍需本人授权及确认次数。其他APP不变，需新版客户端。' : '隐藏开关控制 AI 问答和综合健康报告，不影响独立的睡眠报告开关。保存后 App 会在重新打开或回到前台时刷新设置。'" type="info" :closable="false" show-icon />
           </template>
           <template v-else-if="isGlobalSupportSetting(form.key) && form.supportEditor">
             <el-alert title="Say Ring 与国际版 App 的“联系客服”页面读取这里的客服电话和微信公众号。旧版误填在 configured 字段里的手机号会自动带入，保存后将转换为正确格式。" type="info" :closable="false" show-icon />

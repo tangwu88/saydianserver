@@ -1655,7 +1655,7 @@ describe("CN AI visibility editor", () => {
     await h.openEdit(row);
     h.form.value.hideAi = true;
     await h.save();
-    expect(h.api.patch).toHaveBeenCalledWith("/settings/cn_app_display", {value:{hideAi:true,cardiovascularEnabled:false},public:true});
+    expect(h.api.patch).toHaveBeenCalledWith("/settings/cn_app_display", {value:{hideAi:true,cardiovascularEnabled:false,cardiovascularAiEnabled:false,sleepAiEnabled:false},public:true});
   });
 });
 

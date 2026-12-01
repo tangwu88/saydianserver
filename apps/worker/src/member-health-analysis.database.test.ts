@@ -422,9 +422,9 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       ).toBe("DEAD_LETTER");
     });
 
-    it.each(["hide-ai", "withdraw-consent"])("refunds a queued CN report once after %s without calling the provider", async mode => {
+    it.each(["independent-enabled", "close-cardio-ai", "withdraw-consent"])("honors the CN independent policy %s while generic AI stays hidden", async mode => {
       await db.appSetting.upsert({ where: { key: CARDIOVASCULAR_SETTING }, create: { key: CARDIOVASCULAR_SETTING, value: { enabled: true } }, update: { value: { enabled: true } } });
-      await db.appSetting.upsert({ where: { key: "cn_app_display" }, create: { key: "cn_app_display", public:true, value: { cardiovascularEnabled: true, hideAi:false } }, update: { public:true, value: { cardiovascularEnabled: true, hideAi:false } } });
+      await db.appSetting.upsert({ where: { key: "cn_app_display" }, create: { key: "cn_app_display", public:true, value: { cardiovascularEnabled: true, cardiovascularAiEnabled:true, hideAi:true } }, update: { public:true, value: { cardiovascularEnabled: true, cardiovascularAiEnabled:true, hideAi:true } } });
       await db.appSetting.upsert({ where: { key: "cn_health_display" }, create: { key: "cn_health_display", public:true, value: { schemaVersion:1,metrics:{heart_rate:true,hrv:true,blood_oxygen:true,body_temperature:true,stress:true} } }, update:{} });
       const type = "saydian_cn_cardiovascular_analysis", version = tag+"-cn-"+mode;
       await db.globalLegalDocument.updateMany({ where: { documentType:type }, data:{active:false} });
@@ -433,12 +433,17 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       const generic = await db.healthProfile.findUnique({where:{userId}});
       const id = await enqueue(true);
       await db.memberHealthAnalysis.update({where:{id},data:{sourceProduct:"saydian-app-cn",actorType:"MEMBER",actorId:userId,consentSnapshot:await analysisConsent(db,userId,false,false,"saydian-app-cn")}});
-      if (mode === "hide-ai") await db.appSetting.update({where:{key:"cn_app_display"},data:{value:{cardiovascularEnabled:true,hideAi:true}}});
-      else await db.consentRecord.updateMany({where:{userId,documentType:type,version},data:{withdrawnAt:new Date()}});
+      if (mode === "close-cardio-ai") await db.appSetting.update({where:{key:"cn_app_display"},data:{value:{cardiovascularEnabled:true,cardiovascularAiEnabled:false,hideAi:true}}});
+      else if (mode === "withdraw-consent") await db.consentRecord.updateMany({where:{userId,documentType:type,version},data:{withdrawnAt:new Date()}});
+      else {
+        const evidence = [CARDIOVASCULAR_RISK_EVIDENCE];
+        const text = "结合采用的袖带血压理解本次估算";
+        fetchMock.mockResolvedValueOnce(Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify({summary:[{text,evidence}],insights:[{key:CARDIOVASCULAR_RISK_EVIDENCE,text,evidence}],suggestions:[{text:"保留同一测量条件下的记录",evidence}],limitations:["估算以现有记录和所选模型为依据"]})}}]}));
+      }
       await outbox.runOnce();await outbox.runOnce();
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect((await db.memberHealthAnalysis.findUniqueOrThrow({where:{id}})).status).toBe("FAILED");
-      expect(await db.reportCreditLedger.count({where:{idempotencyKey:`member-analysis-restore:${id}`}})).toBe(1);
+      expect(fetchMock).toHaveBeenCalledTimes(mode === "independent-enabled" ? 1 : 0);
+      expect((await db.memberHealthAnalysis.findUniqueOrThrow({where:{id}})).status).toBe(mode === "independent-enabled" ? "READY" : "FAILED");
+      expect(await db.reportCreditLedger.count({where:{idempotencyKey:`member-analysis-restore:${id}`}})).toBe(mode === "independent-enabled" ? 0 : 1);
       expect(await db.healthProfile.findUnique({where:{userId}})).toEqual(generic);
     });
   },

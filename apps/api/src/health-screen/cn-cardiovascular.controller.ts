@@ -225,7 +225,7 @@ export class CnCardiovascularController {
       availability: {
         ...view.availability,
         canGenerate: false,
-        reasons: [...view.availability.reasons, "本APP已隐藏AI内容"],
+        reasons: [...view.availability.reasons, "本APP心血管AI分析暂未开放"],
       },
     };
   }

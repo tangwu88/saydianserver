@@ -1,0 +1,13 @@
+# 2026-12-01 CN心血管AI独立控制
+
+用户选择心血管AI专属开关，其他AI继续隐藏。源代码基线main=d86c794，工作分支原6d06d92只包含上一轮发布回执，fetch无新main；新分支codex/cn-cardio-independent-ai-20261201保留该记录。客户端基线c63b72a，版本拟升1065，正式证书和默认名不变。
+
+修改原因：专属报告此前继承hideAi；实际CnSettingsPanel保存AI时还可能遗漏cardiovascularEnabled。新增严格布尔cardiovascularAiEnabled，缺省关闭，不继承通用AI。API/Worker共用同一规则，会员专项说明/授权、数据资格、幂等扣次与失败返还继续执行。两处管理入口完整读取/保存专属值，服务端兼容旧表单遗漏字段时保留已有布尔值，禁止改其他产品。无结构迁移，无真实会员写入或生成。
+
+本轮将串行运行根级类型、全仓测试、构建、接口目录及部署工具门禁，并通过原CI真实PG验证独立开关/并发/授权与Worker返还。已有GHCR发布多次超时，本次拟跳过两站自动部署（保留CI全部验证），导出同CI原镜像并经既有受限备用通道导入，最后仅手动发布中国站；不重编译、不seed、不改变业务开关。上线前后只改CN新开关，hideAi=true保留，其他配置摘要核对。结果和失败保留后附。
+
+实现采用既有事务内pg_advisory_xact_lock的executeRaw模式，串行保留旧表单遗漏的CN专属布尔值，不回存未知字段。API实库夹具同时验证旧表单只改hideAi不会清除专属开关；Worker增加通用隐藏仍启用专属报告的正向合成供应商案例，以及专属关闭/撤回时零调用与单次返还。文档681条目录已更新，路由未新增。
+
+本地定向健康域50、API后台34、管理UI84通过。一次错误的pnpm筛选器未匹配包并返回0，未计作通过，改用实际apps/admin-web目录执行并通过。首轮全量测试中，兼容入口动态标签不再包含原静态文本，导致既有模板断言失败；兼容入口保留原标签，实际CN面板明确通用AI、专属开关及说明，复测全仓成功。相关失败日志保留server-test.log及admin-ui-targeted.log。
+
+最终pnpm typecheck、pnpm test、pnpm build、pnpm api:docs:check、pnpm tools:test和git diff --check通过，源代码无结构迁移。实际数据库API27/Worker9在本地跳过，必须以新CI为准。生产只读基线已保存：hideAi=true、sleepAiEnabled=true、cardiovascularEnabled=true，双总开关true，16项集成，专项说明已经审阅发布。尚未改生产开关、真实会员授权或次数；发布后实际回执另记。

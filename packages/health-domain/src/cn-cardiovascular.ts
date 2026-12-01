@@ -20,7 +20,7 @@ export async function cnCardiovascularPolicy(db: Prisma.TransactionClient) {
     screen &&
     cardiovascular &&
     value.cardiovascularEnabled === true;
-  return { enabled, aiEnabled: enabled && value.hideAi === false };
+  return { enabled, aiEnabled: enabled && value.cardiovascularAiEnabled === true };
 }
 export async function requireCnCardiovascular(
   db: Prisma.TransactionClient,

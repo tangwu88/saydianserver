@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AdminService } from "../admin/admin.service";
 import { NestFactory } from "@nestjs/core";
 import { sign } from "jsonwebtoken";
 import { UserAuthGuard } from "../common/user-auth.guard";
@@ -1077,8 +1078,12 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
 
       it("isolates native-app consent, scope and idempotent debit from the existing screen", async () => {
         await db.appSetting.update({ where: { key: CARDIOVASCULAR_SETTING }, data: { value: { enabled: true } } });
-        await db.appSetting.upsert({ where: { key: "cn_app_display" }, create: { key: "cn_app_display", public: true, value: { cardiovascularEnabled: true, hideAi: false } }, update: { public: true, value: { cardiovascularEnabled: true, hideAi: false } } });
+        await db.appSetting.upsert({ where: { key: "cn_app_display" }, create: { key: "cn_app_display", public: true, value: { cardiovascularEnabled: true, cardiovascularAiEnabled: true, hideAi: true } }, update: { public: true, value: { cardiovascularEnabled: true, cardiovascularAiEnabled: true, hideAi: true } } });
         await db.appSetting.upsert({ where: { key: "cn_health_display" }, create: { key: "cn_health_display", public: true, value: { schemaVersion: 1, metrics: { heart_rate: true, hrv: true, blood_oxygen: true, body_temperature: true, stress: true } } }, update: {} });
+        const settingsAdmin = new AdminService(db as PrismaService, {} as IntegrationSecretsService);
+        await settingsAdmin.updateSetting("cn_app_display", {value:{hideAi:false}});
+        expect((await db.appSetting.findUniqueOrThrow({where:{key:"cn_app_display"}})).value).toMatchObject({cardiovascularEnabled:true,cardiovascularAiEnabled:true});
+        await settingsAdmin.updateSetting("cn_app_display", {value:{hideAi:true}});
         const controller = new CnCardiovascularController(svc, db as PrismaService), user = { id: userId } as never, request = { requestId: "cn-native-synthetic" } as never;
         const generic = await db.healthProfile.findUnique({ where: { userId } });
         const type = "saydian_cn_cardiovascular_analysis";
@@ -1102,7 +1107,7 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         await controller.saveConsent(user, { granted: false });
         await expect(controller.report(user, results[0].id, request)).rejects.toMatchObject({ status: 403 });
         expect(await db.healthProfile.findUnique({ where: { userId } })).toEqual(generic);
-        await db.appSetting.update({ where: { key: "cn_app_display" }, data: { value: { cardiovascularEnabled: true, hideAi: true } } });
+        await db.appSetting.update({ where: { key: "cn_app_display" }, data: { value: { cardiovascularEnabled: true, cardiovascularAiEnabled: false, hideAi: true } } });
         expect((await controller.risk(user, {}, request)).report).toBeNull();
         await expect(controller.generate(user, body, request)).rejects.toMatchObject({ status: 404 });
         await db.appSetting.update({ where: { key: "cn_app_display" }, data: { value: { cardiovascularEnabled: false, hideAi: false } } });
