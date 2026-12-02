@@ -75,7 +75,7 @@ if(tool==='docker') {
     for (const name of ["docker", "curl", "timeout", "sleep", "readlink", "flock", "sha256sum", "systemctl"]) writeNodeDouble(bin, name, double);
     writeWindowsInstallDouble(bin);
     const log = join(root, "calls.log");
-    const result = spawnSync(bashCommand, shellArgs(bin, script), { encoding: "utf8", timeout: 30_000, env: shellEnvironment(bin, { RELEASE_SHA: revision, RELEASE_SOURCE: shellPath(source), FIXTURE_NATIVE_SOURCE: source, GATEWAY_CONFIG_PATH: shellPath(gateway), GITHUB_TOKEN: "synthetic-job-token", FIXTURE_MODE: mode, FIXTURE_LOG: log, FIXTURE_ROOT: root, FIXTURE_SHELL_ROOT: shellPath(root), FIXTURE_BIN: bin }) });
+    const result = spawnSync(bashCommand, shellArgs(bin, script), { encoding: "utf8", timeout: process.platform === "win32" ? 120_000 : 30_000, env: shellEnvironment(bin, { RELEASE_SHA: revision, RELEASE_SOURCE: shellPath(source), FIXTURE_NATIVE_SOURCE: source, GATEWAY_CONFIG_PATH: shellPath(gateway), GITHUB_TOKEN: "synthetic-job-token", FIXTURE_MODE: mode, FIXTURE_LOG: log, FIXTURE_ROOT: root, FIXTURE_SHELL_ROOT: shellPath(root), FIXTURE_BIN: bin }) });
     const backups = join(state, "backups"), backup = existsSync(backups) ? readdirSync(backups)[0] : undefined;
     const rollbackImages = backup && existsSync(join(backups, backup, "images.json")) ? JSON.parse(readFileSync(join(backups, backup, "images.json"), "utf8")) : undefined;
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "", rollbackImages };

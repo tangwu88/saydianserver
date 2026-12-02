@@ -1,3 +1,4 @@
+import type { HealthScreenPeriod, HealthScreenSeries } from './health-screen';
 import type { HealthScreenDays, MemberAnalysisResult } from "./health-screen";
 
 export const CARDIOVASCULAR_QUESTIONS = {
@@ -85,6 +86,7 @@ export interface CardiovascularShareCard {
   insight: { zh: string; en: string } | null;
 }
 export interface CardiovascularView {
+  trends?: { period: HealthScreenPeriod; series: HealthScreenSeries[] };
   shareCard?: CardiovascularShareCard | null;
   risk: CardiovascularRisk;
   pressureOptions: CardiovascularPressure[];

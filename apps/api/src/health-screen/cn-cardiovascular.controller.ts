@@ -1,6 +1,7 @@
 import { businessWritesPaused } from "@saydian/app-contracts";
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Get,
@@ -12,6 +13,9 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
+import { RingExperienceService } from "../ring-experience/ring-experience.service";
+import { cnRingProduct } from "../ring-experience/ring-contract";
 import { ApiTags } from "@nestjs/swagger";
 import {
   CurrentUser,
@@ -27,6 +31,7 @@ import {
   cnCardiovascularConsent,
   cnCardiovascularPolicy,
   requireCnCardiovascular,
+  object,
   analysisConsent,
   authorizeScreen,
 } from "@saydian/health-domain";
@@ -39,6 +44,7 @@ export class CnCardiovascularController {
   constructor(
     private readonly service: HealthScreenService,
     private readonly db: PrismaService,
+    private readonly ring: RingExperienceService,
   ) {}
   private actor(user: AuthenticatedUser) {
     return { type: "MEMBER" as const, id: user.id };
@@ -228,6 +234,33 @@ export class CnCardiovascularController {
         reasons: [...view.availability.reasons, "本APP心血管AI分析暂未开放"],
       },
     };
+  }
+  @Post("shares")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 24, ttl: 60_000 } })
+  async share(@CurrentUser() user: AuthenticatedUser, @Req() request: RequestWithContext, @Body() input: unknown) {
+    await this.gate();
+    if (businessWritesPaused(process.env)) throw new ConflictException("当前暂停创建分享");
+    const { token, note, days, pressureKey, restingConfirmed, inputDigest, reportId, kind } = object(input);
+    // Earlier unpublished clients previewed a single result; never widen that share.
+    if (kind !== undefined || typeof days !== "number" || ![7, 30, 90].includes(days) ||
+        typeof inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(inputDigest) ||
+        (pressureKey !== undefined && typeof pressureKey !== "string") ||
+        (restingConfirmed !== undefined && typeof restingConfirmed !== "boolean") ||
+        (reportId != null && typeof reportId !== "string")) {
+      throw new BadRequestException("请先打开当前心血管报告");
+    }
+    return this.ring.createCardiovascularShare(user.id, token, note, async () => {
+      const policy = await this.gate();
+      const view = await this.service.cardiovascularRiskAge(user.id, {
+        days: String(days), pressureKey, restingConfirmed: restingConfirmed?.toString(),
+      }, this.actor(user), request.requestId, CN_CARDIO_PRODUCT);
+      const currentReport = policy.aiEnabled && !view.reportStale && view.report?.status === "READY" ? view.report.id : null;
+      if (view.inputDigest !== inputDigest || (reportId ?? null) !== currentReport) {
+        throw new ConflictException({ errorKey: "data_changed", message: "报告已更新，请刷新后分享" });
+      }
+      return view.shareCard ?? null;
+    }, cnRingProduct);
   }
   @Post("reports")
   @Header("Cache-Control", "no-store")

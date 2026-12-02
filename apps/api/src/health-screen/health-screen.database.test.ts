@@ -1086,7 +1086,7 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         await settingsAdmin.updateSetting("cn_app_display", {value:{hideAi:false}});
         expect((await db.appSetting.findUniqueOrThrow({where:{key:"cn_app_display"}})).value).toMatchObject({cardiovascularEnabled:true,cardiovascularAiEnabled:true});
         await settingsAdmin.updateSetting("cn_app_display", {value:{hideAi:true}});
-        const controller = new CnCardiovascularController(svc, db as PrismaService), user = { id: userId } as never, request = { requestId: "cn-native-synthetic" } as never;
+        const controller = new CnCardiovascularController(svc, db as PrismaService, new RingExperienceService(db as PrismaService)), user = { id: userId } as never, request = { requestId: "cn-native-synthetic" } as never;
         const generic = await db.healthProfile.findUnique({ where: { userId } });
         const type = "saydian_cn_cardiovascular_analysis";
         await db.globalLegalDocument.create({ data: { documentType: type, version: tag+"-cn", locale: "zh-Hans", title: "Synthetic CN notice", contentHtml: "<p>Only isolated test</p>", reviewed: true, active: true, publishedAt: new Date() } });
@@ -1121,8 +1121,8 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         // Vitest/esbuild does not emit tsc's constructor metadata. Register the
         // actual dependencies so this fixture runs the real guard and controller.
         Reflect.defineMetadata("design:paramtypes", [PrismaService], UserAuthGuard);
-        Reflect.defineMetadata("design:paramtypes", [HealthScreenService, PrismaService], CnCardiovascularController);
-        @Module({ controllers:[CnCardiovascularController], providers:[UserAuthGuard,{provide:PrismaService,useValue:db},{provide:HealthScreenService,useValue:svc}] })
+        Reflect.defineMetadata("design:paramtypes", [HealthScreenService, PrismaService, RingExperienceService], CnCardiovascularController);
+        @Module({ controllers:[CnCardiovascularController], providers:[UserAuthGuard,{provide:PrismaService,useValue:db},{provide:HealthScreenService,useValue:svc},{provide:RingExperienceService,useValue:new RingExperienceService(db as PrismaService)}] })
         class NativeHttpFixture {}
         const app = await NestFactory.create(NativeHttpFixture,{logger:false});
         const jti=randomUUID();
@@ -1141,6 +1141,40 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
           await db.userSession.update({where:{id:session.id},data:{revokedAt:new Date()}});
           expect((await fetch(root+"/status",{headers})).status).toBe(401);
         } finally { await app.close();await db.userSession.delete({where:{id:session.id}}); }
+      });
+
+      it("keeps CN verified cardiovascular sharing in its product and independent AI policy", async () => {
+        vi.stubEnv("DEPLOYMENT_SITE", "cn");
+        vi.stubEnv("SAY_RING_SHARING_ENABLED", "true");
+        const member = { type: "MEMBER" as const, id: otherId };
+        await svc.cardiovascularSettings({ enabled: true }, admin);
+        await db.appSetting.upsert({where:{key:"cn_app_display"},create:{key:"cn_app_display",public:true,value:{cardiovascularEnabled:true,cardiovascularAiEnabled:false,hideAi:true}},update:{public:true,value:{cardiovascularEnabled:true,cardiovascularAiEnabled:false,hideAi:true}}});
+        await db.user.update({where:{id:otherId},data:{heightCm:170}});
+        await svc.saveCardiovascularProfile(otherId,{answers:questions,expectedRevision:(await svc.cardiovascularProfile(otherId,member)).revision},member);
+        const pressure = await svc.saveReference(otherId,{metric:"BLOOD_PRESSURE",method:"BLOOD_PRESSURE_MONITOR",context:"RESTING",unit:"mmHg",measuredAt:new Date().toISOString(),values:{systolic:120,diastolic:80},requestKey:randomUUID()},member);
+        const ring = new RingExperienceService(db as PrismaService);
+        const controller = new CnCardiovascularController(svc,db as PrismaService,ring);
+        const identity={id:otherId} as never, request={requestId:"cn-share-database"} as never;
+        const view = await controller.risk(identity,{days:"7",pressureKey:"reference:"+pressure.id},request);
+        expect(view.risk.status).toBe("READY");
+        expect(view.trends?.period.days).toBe(7);
+        expect(view.shareCard).toMatchObject({age:expect.anything(),insight:null});
+        const token=Buffer.alloc(32,0x73).toString("base64url");
+        const payload={days:7,pressureKey:"reference:"+pressure.id,inputDigest:view.inputDigest,reportId:null,token,note:"一起记录"};
+        try {
+          const [a,b]=await Promise.all([controller.share(identity,request,payload),controller.share(identity,request,payload)]);
+          expect(a.id).toBe(b.id);
+          expect((await db.ringShare.findUniqueOrThrow({where:{id:a.id}})).product).toBe("saydian-app-cn");
+          const publicView=await ring.openShare({token},"saydian-app-cn");
+          expect(publicView.snapshot).toMatchObject({kind:"cardiovascular",note:"一起记录"});
+          expect(JSON.stringify(publicView.snapshot)).not.toMatch(/systolic|diastolic|treated|cardioInsight/);
+          await expect(ring.openShare({token})).rejects.toMatchObject({status:404});
+          await expect(controller.share(identity,request,{...payload,inputDigest:"0".repeat(64)})).rejects.toMatchObject({status:409});
+          await ring.react({token,visitor:randomUUID(),kind:"cheer"},"saydian-app-cn");
+          expect((await ring.shareReplies(otherId,a.id,undefined,"saydian-app-cn")).reactions).toHaveLength(1);
+          await db.ringShare.update({where:{id:a.id},data:{expiresAt:new Date(0)}});
+          await expect(ring.openShare({token},"saydian-app-cn")).rejects.toMatchObject({status:404});
+        } finally { vi.stubEnv("SAY_RING_SHARING_ENABLED","false"); }
       });
 
       it("shares a checked member result, delivers one dated reply and expires the public snapshot", async () => {

@@ -52,6 +52,8 @@ import {
   validScreenBirthday,
   validScreenWeight,
   cardiovascularEnabled,
+  cardiovascularTrends,
+  cnCardiovascularPolicy,
   cnCardiovascularAllowedMetrics,
   cnCardiovascularFactsAllowed,
   CARDIOVASCULAR_KIND,
@@ -734,6 +736,13 @@ export class HealthScreenService {
             reportStale: !!latest && latest.inputDigest !== facts.dataDigest,
             availability,
           };
+          if (sourceProduct === "saydian-app-cn") {
+            const policy = await cnCardiovascularPolicy(tx);
+            view.trends = { period: facts.period, series: cardiovascularTrends(facts).series };
+            if (policy.enabled && actor.type === "MEMBER" && actor.id === memberId && ringAvailability().sharing) {
+              view.shareCard = cardiovascularShareCard(view, facts.series, policy.aiEnabled);
+            }
+          }
           if (!sourceProduct && actor.type === "MEMBER" && actor.id === memberId && ringAvailability().sharing) {
             const setting = await tx.appSetting.findFirst({
               where: { key: "say_ring_app_display", public: true }, select: { value: true },

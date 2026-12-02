@@ -31089,6 +31089,38 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "CnCardiovascularController.share",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/shares",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "分享中文版本人心血管报告",
+      "request": "会员提交当前周期、已选静息血压标识、inputDigest、reportId、token和可选note",
+      "response": "按CN独立开关、本人报告和输入摘要复核，写入saydian-app-cn七天结果快照；不接受前端结果值。报告变化409，关闭404。",
+      "dependency": "复用RingShare/回应/通知，产品分区不混用，无迁移",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "CnCardiovascularController.generate",
       "method": "POST",
       "path": "/api/saydian-app/v2/health/cardiovascular-cn/reports",

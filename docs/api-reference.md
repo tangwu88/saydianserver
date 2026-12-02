@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **682 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **683 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -189,7 +189,7 @@
 | `POST /api/saydian-app/gift-query/v1/logout` | 退出礼品卡查询 | gift-query | Bearer查询会话；空请求体 | {loggedOut:true} | 撤销本次查询会话 |
 | `POST /api/saydian-app/gift-query/v1/query` | 按卡号批量查询是否兑换 | gift-query | Bearer查询会话；{cardNos}：8开头8位卡号，字符串或字符串数组；去重最多100张 | {items:[{cardNo,status:REDEEMED/NOT_REDEEMED/NOT_FOUND,orderNo:string\|null}],cardCount,redeemedCount,missingCount,queriedAt} | 事务写入结果快照日志后返回；仅查卡号与订单号，无会员/地址/校验码；限流；维护停写时不可查询 |
 
-## V2 App 接口（245）
+## V2 App 接口（246）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -305,6 +305,7 @@
 | `GET /api/saydian-app/v2/health/cardiovascular-cn/consent` | 读取赛电心血管独立AI说明和授权 | member | 正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号 | no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn | 当前会员；后台总开关及CN子开关；AI另验专属cardiovascularAiEnabled严格true、CN授权及指标策略，不继承hideAi；Worker再次复核；不赋予管理员绕过；查询说明及撤回不受功能/AI关闭阻断，新增授权仍受开关和停写限制 |
 | `POST /api/saydian-app/v2/health/cardiovascular-cn/consent` | 明确授权或撤回赛电心血管AI | member | 正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号 | no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn | 当前会员；后台总开关及CN子开关；AI另验专属cardiovascularAiEnabled严格true、CN授权及指标策略，不继承hideAi；Worker再次复核；不赋予管理员绕过；查询说明及撤回不受功能/AI关闭阻断，新增授权仍受开关和停写限制 |
 | `GET /api/saydian-app/v2/health/cardiovascular-cn/risk-age` | 查询确定性风险及当前专项报告 | member | query:*；正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号 | no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn | 当前会员；后台总开关及CN子开关；AI另验专属cardiovascularAiEnabled严格true、CN授权及指标策略，不继承hideAi；Worker再次复核；不赋予管理员绕过 |
+| `POST /api/saydian-app/v2/health/cardiovascular-cn/shares` | 分享中文版本人心血管报告 | member | 会员提交当前周期、已选静息血压标识、inputDigest、reportId、token和可选note | 按CN独立开关、本人报告和输入摘要复核，写入saydian-app-cn七天结果快照；不接受前端结果值。报告变化409，关闭404。 | 复用RingShare/回应/通知，产品分区不混用，无迁移 |
 | `POST /api/saydian-app/v2/health/cardiovascular-cn/reports` | 幂等生成赛电心血管报告并事务扣次 | member | 正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号 | no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn | 当前会员；后台总开关及CN子开关；AI另验专属cardiovascularAiEnabled严格true、CN授权及指标策略，不继承hideAi；Worker再次复核；不赋予管理员绕过 |
 | `GET /api/saydian-app/v2/health/cardiovascular-cn/reports` | 分页查询本人专项报告状态 | member | query:cursor；正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号 | no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn | 当前会员；后台总开关及CN子开关；AI另验专属cardiovascularAiEnabled严格true、CN授权及指标策略，不继承hideAi；Worker再次复核；不赋予管理员绕过 |
 | `GET /api/saydian-app/v2/health/cardiovascular-cn/reports/:id` | 复核当前授权后读取本人报告 | member | path:id；正常会员Bearer；结构见CardiovascularTransport及健康大屏资料/参考契约；不接受目标会员编号 | no-store；独立CN设置，默认关闭；sourceProduct=saydian-app-cn | 当前会员；后台总开关及CN子开关；AI另验专属cardiovascularAiEnabled严格true、CN授权及指标策略，不继承hideAi；Worker再次复核；不赋予管理员绕过 |

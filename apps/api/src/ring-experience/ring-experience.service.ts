@@ -42,6 +42,7 @@ export class RingExperienceService {
     token: unknown,
     rawNote: unknown,
     loadCard: () => Promise<CardiovascularShareCard | null>,
+    product: RingProduct = ringProduct,
   ) {
     ringEnabled("sharing");
     const key = digest(shareToken(token));
@@ -53,7 +54,7 @@ export class RingExperienceService {
       ...(card.risk10yPercent === null ? [] : [{ key: "risk10yPercent", value: card.risk10yPercent }]),
       ...(card.insight === null ? [] : [{ key: "cardioInsight", value: card.insight }]),
     ];
-    return this.storeShare(ownerId, key, { kind: "cardiovascular", date: card.date, note, fields }, ringProduct);
+    return this.storeShare(ownerId, key, { kind: "cardiovascular", date: card.date, note, fields }, product);
   }
 
   private async storeShare(ownerId: string, key: string, snapshot: Prisma.InputJsonObject, product: RingProduct) {
