@@ -1170,7 +1170,7 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
           expect(JSON.stringify(publicView.snapshot)).not.toMatch(/systolic|diastolic|treated|cardioInsight/);
           await expect(ring.openShare({token})).rejects.toMatchObject({status:404});
           await expect(controller.share(identity,request,{...payload,inputDigest:"0".repeat(64)})).rejects.toMatchObject({status:409});
-          await ring.react({token,visitor:randomUUID(),kind:"cheer"},"saydian-app-cn");
+          await ring.react({token,visitor:randomUUID(),kind:"cheer"},undefined,"saydian-app-cn");
           expect((await ring.shareReplies(otherId,a.id,undefined,"saydian-app-cn")).reactions).toHaveLength(1);
           await db.ringShare.update({where:{id:a.id},data:{expiresAt:new Date(0)}});
           await expect(ring.openShare({token},"saydian-app-cn")).rejects.toMatchObject({status:404});
