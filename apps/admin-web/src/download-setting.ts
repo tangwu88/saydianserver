@@ -5,6 +5,7 @@ import {
   type DownloadManifestContract,
   type DownloadPlatform,
   type DownloadReleaseStatus,
+  type DownloadMarketContract,
 } from "@saydian/app-contracts/download";
 
 export interface DownloadReleaseEditor {
@@ -18,6 +19,7 @@ export interface DownloadReleaseEditor {
   fileName: string;
   sizeBytes: number;
   sha256: string;
+  markets: DownloadMarketContract[];
 }
 
 export interface DownloadManifestEditor {
@@ -54,6 +56,7 @@ export function downloadManifestToEditor(
         fileName: release.destination?.fileName ?? "",
         sizeBytes: release.destination?.sizeBytes ?? 0,
         sha256: release.destination?.sha256 ?? "",
+        markets: (release.markets ?? []).map((market) => ({ ...market })),
       } satisfies DownloadReleaseEditor,
     ]),
   ) as Record<DownloadPlatform, DownloadReleaseEditor>;
@@ -92,6 +95,9 @@ export function downloadEditorToManifest(
       versionName: release.versionName,
       buildNumber: Number(release.buildNumber),
       status: release.status,
+      ...(platform === "android" && release.markets.length
+        ? { markets: release.markets }
+        : {}),
     };
     if (release.status === "coming_soon")
       return {

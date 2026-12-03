@@ -13,8 +13,9 @@ import {
 import { AuthService } from "../auth/auth.service";
 import { BillingService } from "../billing/billing.service";
 import { CommerceStoreService } from "../commerce/commerce-store.service";
-import { financialSnapshot } from "@saydian/commerce-domain";
+import { financialSnapshot, applyGiftErpCase } from "@saydian/commerce-domain";
 import { GiftService } from "./gift.service";
+import { GiftErpController } from "./gift-erp.controller";
 
 describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
   "gift cards PostgreSQL transaction acceptance",
@@ -106,7 +107,7 @@ describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
           where: { version: "commerce-legal-v1" },
         });
         await prisma.appSetting.deleteMany({
-          where: { key: "commerce_gift_redemption" },
+          where: { OR: [{ key: "commerce_gift_redemption" }, { key: { startsWith: "commerce_gift_erp_" } }] },
         });
       }
       if (prisma) await prisma.$disconnect();
@@ -200,6 +201,45 @@ describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
         quote,
       };
     }
+    it("serializes ERP holds with redemption and preserves redeemed orders on void", async () => {
+      const a = await ready(), m = await member(a.card, a.checkCode);
+      const caseKey = randomUUID();
+      const apply = (phase: "HOLD" | "VOID" | "RELEASE", version: string) => prisma.$transaction(tx => applyGiftErpCase(tx, { caseKey, phase, version, cardNos: [a.card.cardNo], evidence: { orderId: "synthetic-erp-order" } }));
+      const results = await Promise.allSettled([apply("HOLD", "1"), gifts.redeem(m.actor, m.request, context())]);
+      expect(results[0]?.status).toBe("fulfilled");
+      expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("FROZEN");
+      const record = await prisma.commerceGiftRedemption.findUnique({ where: { cardId: a.card.id } });
+      expect(await prisma.commerceGiftRedemption.count({ where: { cardId: a.card.id } })).toBeLessThanOrEqual(1);
+      await apply("HOLD", "1");
+      await apply("VOID", "2");
+      await apply("RELEASE", "3");
+      expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("VOID");
+      if (record) expect(await prisma.commerceOrder.findUnique({ where: { id: record.orderId } })).not.toBeNull();
+      expect(await prisma.auditLog.count({ where: { entityId: a.card.id, action: "GIFT_ERP_HOLD" } })).toBe(1);
+      const voidLog=await prisma.auditLog.findFirstOrThrow({where:{entityId:a.card.id,action:"GIFT_ERP_VOID"}});
+      expect(voidLog.afterJson).toMatchObject({cardNo:a.card.cardNo,status:"VOID",reason:"聚水潭售后确认收货，自动作废兑换卡"});
+      const records = await new GiftErpController(prisma as any).voidRecords({q:a.card.cardNo,source:"ERP"});
+      expect(records.total).toBe(1);
+      expect(records.items[0]).toMatchObject({cardNo:a.card.cardNo,source:"ERP",operatorName:"系统自动",reason:"聚水潭售后确认收货，自动作废兑换卡"});
+    });
+    it("atomically retains a second hold and rolls back missing-card batches", async () => {
+      const a = await ready(), first = randomUUID(), second = randomUUID();
+      const apply = (caseKey: string, phase: "HOLD" | "RELEASE", version: string, cardNos = [a.card.cardNo]) => prisma.$transaction(tx => applyGiftErpCase(tx, { caseKey, phase, version, cardNos, evidence: {} }));
+      await Promise.all([apply(first, "HOLD", "1"), apply(second, "HOLD", "2")]);
+      await apply(first, "RELEASE", "3");
+      expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("FROZEN");
+      await apply(second, "RELEASE", "4");
+      expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("ACTIVE");
+      await expect(apply(randomUUID(), "HOLD", "5", [a.card.cardNo, "89999999"])).rejects.toThrow();
+      expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("ACTIVE");
+    });
+    it("persists ERP settings under a PostgreSQL advisory lock and audits configuration", async () => {
+      const controller = new GiftErpController(prisma as any);
+      const previous = await controller.status();
+      const value = await controller.configure({id:adminId},{enabled:false,shopIds:[3],startAt:"2026-12-03T00:00:00Z",expectedUpdatedAt:previous.updatedAt});
+      expect(value.config).toMatchObject({enabled:false,shopIds:[3]});
+      expect(await prisma.auditLog.count({where:{actorId:adminId,action:"GIFT_ERP_CONFIG"}})).toBe(1);
+    });
     it("exports once, stores only salted hashes and preserves 8+2+5 numbering across batches", async () => {
       const a = await issue(2),
         b = await issue();

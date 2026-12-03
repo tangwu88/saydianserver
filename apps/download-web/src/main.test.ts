@@ -101,6 +101,8 @@ function element() {
   const attributes = new Map<string, string>();
   const classes = new Set<string>();
   return {
+    children: [] as { textContent: string; href: string }[],
+    replaceChildren(...children: { textContent: string; href: string }[]) { this.children = children; },
     textContent: "",
     innerHTML: "",
     href: "",
@@ -145,12 +147,13 @@ function page(path = "/down") {
   const cards = new Map(
     legacy.releases.map(({ platform }) => {
       const fields = new Map(
-        ["version", "action", "size", "hash-block", "hash", "copy-hash"].map(
+        ["version", "action", "size", "hash-block", "hash", "copy-hash", "markets", "market-links"].map(
           (field) => [`[data-field="${field}"]`, element()],
         ),
       );
       fields.set(".status-badge", element());
       fields.set("h3", element());
+      fields.get('[data-field="markets"]')!.classList.add("is-hidden");
       fields.get("h3")!.textContent = `${platform} 版`;
       fields
         .get('[data-field="action"]')!
@@ -164,6 +167,7 @@ function page(path = "/down") {
     }),
   );
   vi.stubGlobal("document", {
+    createElement: () => element(),
     title: "",
     querySelector: (selector: string) => {
       const match = selector.match(/^\[data-platform="([^"]+)"\]( h3)?$/);
@@ -196,6 +200,26 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("isolated download pages", () => {
+  it.each([["/down", cn], ["/down/international", health], ["/down2", ring], ["/down/legacy", legacy]] as const)("shows ordered Android markets beside the existing download on %s", async (path, config) => {
+    const p = page(path);
+    const markets = [{ name: "华为应用市场", url: "https://appgallery.huawei.com/app/test" }, { name: "应用宝", url: "https://sj.qq.com/appdetail/test" }];
+    const data = { ...config, releases: config.releases.map(r => r.platform === "android" ? { ...r, markets } : r) };
+    vi.stubGlobal("fetch", vi.fn(async () => response(data)));
+    await import("./main");
+    const fields = p.cards.get("android")!.fields;
+    await vi.waitFor(() => expect(fields.get('[data-field="market-links"]')!.children).toHaveLength(2));
+    expect(fields.get('[data-field="market-links"]')!.children.map(e => [e.textContent, e.href])).toEqual(markets.map(m => [`前往${m.name}`, m.url]));
+    expect(fields.get('[data-field="action"]')!.href).toBe(data.releases[0]?.destination?.url);
+    expect(fields.get('[data-field="markets"]')!.classList.contains("is-hidden")).toBe(false);
+  });
+  it.each([false, true])("hides unconfigured or pending markets (pending=%s)", async pending => {
+    const p = page("/down2");
+    const data = { ...ring, releases: ring.releases.map(r => r.platform === "android" && pending ? { ...r, status: "coming_soon", destination: undefined, markets: [{ name: "市场", url: "https://example.com" }] } : r) };
+    vi.stubGlobal("fetch", vi.fn(async () => response(data)));
+    await import("./main");
+    await vi.waitFor(() => expect(p.nodes.get("#manifest-status")!.textContent).toContain("发布于"));
+    expect(p.cards.get("android")!.fields.get('[data-field="markets"]')!.classList.contains("is-hidden")).toBe(true);
+  });
   it.each(["/down", "/down/", "/global/down", "/global/down/", "/down/cn", "/down/cn/"])("loads the Chinese app independently on %s", async path => {
     const p = page(path);
     const fetch = vi.fn(async () => response(cn));

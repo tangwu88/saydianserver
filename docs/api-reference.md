@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **683 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **687 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -426,7 +426,7 @@
 | `GET /api/saydian-app/v2/support/weather` | 手机当前位置天气预报 | public | query:lat?，query:lon?；公开 GET；query lat=-90..90、lon=-180..180；服务端按两位小数网格取预报，不接收会员标识 | {source,sourceUrl,licenseUrl,updatedAt,timeseries}；MET Norway 预报及来源/CC BY 4.0 标注；无有效数据返回503，不生成虚构天气 | 固定 MET Norway Locationforecast HTTPS；按 Expires 缓存并以 Last-Modified 条件刷新 |
 | `GET /api/saydian-app/v2/support/config` | 客服配置 | public | 无请求体 | 客服配置或未配置状态 | 核心服务 |
 | `GET /api/saydian-app/v2/support/app-display` | 读取产品独立显示开关 | public | query:product?，query:platform?；query product=say-ring\|saydian-app-cn；可选platform=ios；公开接口，禁止其他产品标识 | 保留{product,hideAi,sleepAiEnabled?}；saydian-app-cn所有平台返回独立cn_health_display/cn_module_display对应readOnlyHealth/moduleVisibility和sleepAiEnabled；仅say-ring+ios增加platform:'ios',readOnlyHealth:{schemaVersion:1,validForSeconds:300,metrics:{heart_rate,hrv,blood_oxygen,body_temperature,stress}}及同级moduleVisibility:{schemaVersion:1,validForSeconds:300,modules:{health_library,mall}}；独立公开设置/严格布尔，缺失无效或模块读取失败关闭；不向五项metrics加入新键；Cache-Control:no-store；客户端独立租约，失败/过期隐藏，不持久缓存 | 普通产品/platform显示；所有用户同配置，不识别审核身份；不授予上传/测量/购买/支付/医疗/AI权限；其他产品/旧请求不变 |
-| `GET /api/saydian-app/v2/support/app-update` | App 下载与更新配置 | public | query:product?；统一接口：不传product读取原赛电app_update；product=saydian-global读取Health的global_app_update；product=say-ring读取say_ring_app_update | DownloadManifest v1；Android/iPhone/HarmonyOS各一项，coming_soon无destination；iPhone可附pendingReason=review表示等待审核，不提供安装链接；Health与Say Ring强制realm=global及逐项独立packageId；Android/HarmonyOS支持同源直包或HTTPS应用市场链接；无公开配置404 | 核心服务 |
+| `GET /api/saydian-app/v2/support/app-update` | App 下载与更新配置 | public | query:product?；统一接口：不传product读取原赛电app_update；product=saydian-global读取Health的global_app_update；product=say-ring读取say_ring_app_update；product=saydian-app-cn读取cn_app_update | DownloadManifest v1；Android/iPhone/HarmonyOS各一项，coming_soon无destination；iPhone可附pendingReason=review表示等待审核，不提供安装链接；Health与Say Ring强制realm=global及逐项独立packageId；Android/HarmonyOS支持同源直包或HTTPS应用市场链接；Android可附markets:[{name,url}]（最多20个，名称1–40字、HTTPS地址最多500字、禁止凭据和重复链接），按配置顺序显示，待开放时保留配置但隐藏入口；无公开配置404 | 核心服务 |
 | `GET /api/saydian-app/v2/support/sport-map-config` | Say Ring 运动地图状态 | public | 无请求体；不返回高德密钥 | {provider:'amap',configured:boolean}；仅国际 Say Ring 地图已公开、启用且密钥存在时为 true | 核心服务 |
 | `POST /api/saydian-app/v2/support/sport-route-map` | Say Ring 高德运动轨迹图 | member | 会员令牌；{points:[{latitude,longitude}]}，2–80 个 GPS 坐标点 | 高德静态地图图片流；仅授权会员、已公开且配置密钥时可用；不返回密钥，失败不回退为伪地图 | 高德 Web 服务坐标转换与静态地图 API |
 | `GET /api/saydian-app/v2/support/app-package/:fileName` | 赛电、Health 与 Say Ring 公开安装包 | public | path:fileName；fileName=后台上传返回的不可变 APK/HAP 文件名；仅接受安全文件名及对应产品安装包用途的 ACTIVE 文件 | 安装包原始文件流，含 Content-Length、ETag 和 nosniff | 已配置对象存储 |
@@ -440,7 +440,7 @@
 | `GET /api/saydian-app/v2/files/:id/image` | 公开商品图片轻量版本 | public | path:id，query:width，header:if-none-match；id为公开admin-content图片UUID；width必填，仅160/480/960/1440；If-None-Match可选 | WebP图片原比例缩小不放大；ETag/304及24小时浏览器缓存；不存在或私有图片404 | 只允许ACTIVE、无会员所有者的admin-content；原图接口不变；不代理外部URL；处理并发/输入像素/字节与缓存有界 |
 | `GET /api/saydian-app/v2/files/:id` | 获取公开头像 | public | path:id；id=文件 UUID；仅 ACTIVE 且 purpose=avatar 或 admin-content 的文件 | 原始文件流，不包裹 JSON；反馈/ECG 不可经此接口下载 | 原有对象存储或 Say Ring 专用服务器持久目录 |
 
-## 管理后台接口（214）
+## 管理后台接口（218）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -608,6 +608,10 @@
 | `POST /api/saydian-app/admin/v1/commerce/withdrawals/:id/review` | 审批提现申请 | admin: SUPER_ADMIN, FINANCE | path:id；{version,idempotencyKey,decision:APPROVE/REJECT,note}；拒绝同事务释放冻结 | 提现记录；重复同键幂等，异参或旧版本409 | 主库资金账本 |
 | `POST /api/saydian-app/admin/v1/commerce/withdrawals/:id/manual-receipt` | 登记真实人工转账回执 | admin: SUPER_ADMIN, FINANCE | path:id；{version,idempotencyKey,providerTransferId,amountCents,recipientOpenId,receiptReference,evidence,completedAt,confirmedExternalResult:true}；核验金额及收款身份 | 提现记录；仅登记已完成的真实转账，不发起任何第三方付款 | 财务人工核验凭证 |
 | `POST /api/saydian-app/admin/v1/commerce/withdrawals/:id/verify-original-transfer` | 核验迁入在途原转账结果 | admin: SUPER_ADMIN, FINANCE | path:id；回执字段同manual-receipt，另result=SUCCEEDED/FAILED；必须原转账号一致、已接管且PROCESSING/WAIT_USER_CONFIRM | 成功结账或失败释放冻结；不得创建新转账单 | 原渠道回执 |
+| `GET /api/saydian-app/admin/v1/commerce-gift-erp` | 查看聚水潭售后兑换卡联动状态 | admin: SUPER_ADMIN | 无；仅超级管理员 | 私有监听配置、更新时间、待核对数、最近检查及脱敏错误；无密钥 | 主库礼品兑换；默认关闭，保持维护状态 |
+| `PUT /api/saydian-app/admin/v1/commerce-gift-erp` | 配置聚水潭售后兑换卡联动 | admin: SUPER_ADMIN | {enabled:boolean,shopIds:正整数数组最多20,startAt:ISO时间,expectedUpdatedAt:ISO或首次null}；仅中国站超级管理员 | 最新配置状态；申请冻结，good_status=SELLER_RECEIVED即作废，不等待平台退款；尚未收货的撤销/驳回解除本单冻结；并发修改409；开始后起始时间和已有店铺不可移除；暂停不自动解冻 | 主库礼品兑换；固定只读聚水潭接口，明文密钥不返回 |
+| `GET /api/saydian-app/admin/v1/commerce-gift-erp/logs` | 查看售后冻结和作废日志 | admin: SUPER_ADMIN | query:*；page；仅超级管理员 | 分页20条；动作、卡号、ERP售后及订单标识、前后状态、核对原因，不含ERP原始客户信息 | 主库AuditLog；no-store |
+| `GET /api/saydian-app/admin/v1/commerce-gift-erp/void-records` | 查询兑换卡作废记录 | admin: SUPER_ADMIN | query:*；q可查询卡号/订单号/ERP内部订单号/售后单号，最多80字；source=MANUAL/ERP可选；page；仅超级管理员 | 只读分页20条，统一既有手动作废与售后确认收货自动作废审计：卡号、作废时间、来源、原因、操作人、关联订单及售后单、前后状态；无删除或回写 | 主库AuditLog；no-store；保留历史，不补造业务记录 |
 | `GET /api/saydian-app/admin/v1/commerce-gift-query-accounts` | 查询账号及累计统计 | admin: SUPER_ADMIN | 仅总管理员 | 账号公开字段、version、累计查询/无效请求/卡数/已兑换数、最近查询时间；不含密码Hash | 最多100账号；不分页；同卡多次查询分别计数 |
 | `POST /api/saydian-app/admin/v1/commerce-gift-query-accounts` | 创建独立查询账号 | admin: SUPER_ADMIN | {username,displayName,password,active}；账号3至64位字母数字_-；密码至少10字符最多72字节 | 账号公开字段；不返回密码 | 总管理员；bcrypt12；管理员操作审计 |
 | `PUT /api/saydian-app/admin/v1/commerce-gift-query-accounts/:id` | 编辑、停用或重设查询账号密码 | admin: SUPER_ADMIN | path:id；path:id；{displayName,active,version,password?}；密码留空保留 | 账号公开字段及递增version | 总管理员；并发版本检查；撤销该账号所有旧会话；保留历史日志 |

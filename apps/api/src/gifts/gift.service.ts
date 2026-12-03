@@ -196,7 +196,7 @@ export class GiftService {
         : {}),
       ...(query.status === "EXPIRED"
         ? { status: "ACTIVE", expiresAt: { lte: new Date() } }
-        : ["DRAFT", "ACTIVE", "REDEEMED", "VOID"].includes(query.status || "")
+        : ["DRAFT", "ACTIVE", "REDEEMED", "VOID", "FROZEN"].includes(query.status || "")
           ? {
               status: query.status!,
               ...(query.status === "ACTIVE"

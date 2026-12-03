@@ -56,6 +56,23 @@ function serviceWith(setting: unknown): SupportService {
 }
 
 describe("public App download manifest", () => {
+  it.each([undefined, "say-ring", "saydian-global", "saydian-app-cn"])("publishes only the requested product's Android markets (%s)", async product => {
+    const markets = [{ name: `市场-${product ?? "legacy"}`, url: "https://example.com/app" }];
+    const packageId = product === "say-ring" ? "cn.saydian.ring" : product === "saydian-app-cn" ? "cc.saidian.app" : "cn.saydian.app.global";
+    const value = { ...validManifest, ...(product ? { realm: "global", product } : {}), releases: validManifest.releases.map(r => ({
+      ...r,
+      ...(product ? { packageId: product === "saydian-app-cn" && r.platform === "ios" ? "" : packageId + (r.platform === "harmonyos" ? ".hm" : "") } : {}),
+      ...(r.platform === "android" ? { markets } : {}),
+      ...(product && r.destination ? { destination: { ...r.destination, url: `/global${r.destination.url}` } } : {}),
+      ...(product === "saydian-app-cn" ? r.platform === "android" ? { destination: { ...r.destination, fileName: "saydian-app-cn-test.apk", url: "/global/down/files/saydian-app-cn-test.apk" } } : { status: "coming_soon", destination: undefined } : {}),
+    })) };
+    const findUnique = vi.fn(async () => ({ public: true, value }));
+    const service = new SupportService({ appSetting: { findUnique } } as never, {} as never);
+    const result = await service.appUpdateConfig(product);
+    expect(result.releases[0]?.markets).toEqual(markets);
+    expect(result.releases[1]?.markets).toBeUndefined();
+    expect(findUnique).toHaveBeenCalledWith({ where: { key: product === "say-ring" ? "say_ring_app_update" : product === "saydian-global" ? "global_app_update" : product === "saydian-app-cn" ? "cn_app_update" : "app_update" } });
+  });
   it("returns review-pending iPhone metadata without an install destination", async () => {
     const value = {
       ...validManifest,

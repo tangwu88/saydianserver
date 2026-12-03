@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AndroidMarketsEditor from "../components/AndroidMarketsEditor.vue";
 import CnSettingsPanel from "../components/CnSettingsPanel.vue";
 import CancelAccountDeletionButton from "../components/CancelAccountDeletionButton.vue";
 import { groupCnDisplaySettings } from "../cn-settings";
@@ -2169,6 +2170,7 @@ onBeforeUnmount(() => {
                 <el-form-item v-if="platform.key === 'ios' && form.downloadEditor.releases.ios.status === 'coming_soon'" label="等待审核">
                   <el-switch :model-value="form.downloadEditor.releases.ios.pendingReason === 'review'" @change="(value: boolean | string | number) => form.downloadEditor.releases.ios.pendingReason = value === true ? 'review' : undefined" />
                 </el-form-item>
+                <AndroidMarketsEditor v-if="platform.key === 'android'" v-model="form.downloadEditor.releases.android.markets" />
                 <template v-if="form.downloadEditor.releases[platform.key].status === 'available' && platform.key === 'ios'">
                   <el-form-item label="链接类型">
                     <el-select v-model="form.downloadEditor.releases.ios.destinationKind">

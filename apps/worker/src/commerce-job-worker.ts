@@ -8,6 +8,7 @@ import {
 } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { JushuitanTokenRenewal } from "./jushuitan-token-renewal";
+import { GiftErpAfterSaleWorker } from "./gift-erp-aftersale-worker";
 import { settleCommerceCommission } from "@saydian/commerce-domain";
 import { commerceLogisticsTraces, erpOrderTransition, jushuitanWorkerEnabled, shouldPauseWorkers } from "@saydian/app-contracts";
 import {
@@ -28,7 +29,8 @@ export class CommerceJobWorker {
   private nextSettlementScan = 0;
   private settlementCursor: string | undefined;
   private readonly tokenRenewal: JushuitanTokenRenewal;
-  constructor(private readonly prisma: PrismaClient) { this.tokenRenewal = new JushuitanTokenRenewal(prisma); }
+  private readonly giftErp: GiftErpAfterSaleWorker;
+  constructor(private readonly prisma: PrismaClient) { this.tokenRenewal = new JushuitanTokenRenewal(prisma); this.giftErp = new GiftErpAfterSaleWorker(prisma); }
 
   async runOnce(): Promise<boolean> {
     const generalEnabled = !shouldPauseWorkers(process.env);
@@ -37,6 +39,8 @@ export class CommerceJobWorker {
     if (jushuitanEnabled) {
       try { await this.tokenRenewal.runOnce(); }
       catch { process.stderr.write('{"event":"jushuitan_renewal_check_failed"}\n'); }
+      try { await this.giftErp.runOnce(); }
+      catch { process.stderr.write('{"event":"gift_erp_aftersale_check_failed"}\n'); }
     }
     if (generalEnabled) await this.scheduleSettlements();
     await this.recoverStaleClaims(generalEnabled ? undefined : true);

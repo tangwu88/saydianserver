@@ -60,6 +60,8 @@ export function assertGiftAvailable(
     throw new ConflictException("兑换卡尚未启用，请联系发卡方");
   if (card.status === "REDEEMED")
     throw new ConflictException("该卡已兑换，请登录兑换手机号查看订单");
+  if (card.status === "FROZEN")
+    throw new ConflictException("兑换卡因售后处理中暂时冻结，请联系发卡方");
   if (card.status !== "ACTIVE")
     throw new ConflictException("兑换卡已作废，请联系发卡方");
   if (card.expiresAt && card.expiresAt <= now)
