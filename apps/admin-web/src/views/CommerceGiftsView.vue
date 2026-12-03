@@ -5,6 +5,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { api, getAdminRoles, readableError, responseData } from "../api";
 import GiftBulkActionsDialog from "../components/GiftBulkActionsDialog.vue";
 import GiftQueryManagement from "../components/GiftQueryManagement.vue";
+import GiftErpAfterSalePanel from "../components/GiftErpAfterSalePanel.vue";
 type Row = Record<string, any>;
 const router = useRouter(),
   writable = computed(() => getAdminRoles().includes("SUPER_ADMIN"));
@@ -49,12 +50,13 @@ const labels: Record<string, string> = {
   REDEEMED: "已兑换",
   VOID: "已作废",
   EXPIRED: "已过期",
+  FROZEN: "售后冻结",
 };
 const stamp = (value: unknown) =>
   value ? new Date(String(value)).toLocaleString() : "不限";
 let request = 0;
 async function load() {
-  if (tab.value === "query") { ++request; loading.value = false; error.value = ""; rows.value = []; selected.value = []; return; }
+  if (["query", "erp"].includes(tab.value)) { ++request; loading.value = false; error.value = ""; rows.value = []; selected.value = []; return; }
   const revision = ++request;
   loading.value = true;
   error.value = "";
@@ -289,10 +291,11 @@ onMounted(async () => {
     <el-tabs v-model="tab"
       ><el-tab-pane label="兑换卡" name="cards" /><el-tab-pane
         label="生成批次"
-        name="batches" /><el-tab-pane label="兑换记录" name="records" /><el-tab-pane v-if="writable" label="查询账号与日志" name="query"
+        name="batches" /><el-tab-pane label="兑换记录" name="records" /><el-tab-pane v-if="writable" label="聚水潭售后联动" name="erp" /><el-tab-pane v-if="writable" label="查询账号与日志" name="query"
     /></el-tabs>
     <GiftQueryManagement v-if="tab === 'query' && writable" />
-    <div v-if="tab !== 'query'" class="toolbar">
+    <GiftErpAfterSalePanel v-if="tab === 'erp' && writable" />
+    <div v-if="!['query', 'erp'].includes(tab)" class="toolbar">
       <el-input
         v-model="q"
         :placeholder="
@@ -525,7 +528,7 @@ onMounted(async () => {
       ></el-table
     >
     <el-pagination
-      v-if="tab !== 'query'"
+      v-if="!['query', 'erp'].includes(tab)"
       v-model:current-page="page"
       :page-size="20"
       :total="total"

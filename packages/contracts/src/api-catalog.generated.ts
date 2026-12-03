@@ -28637,6 +28637,101 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "GiftErpController.status",
+      "method": "GET",
+      "path": "/api/saydian-app/admin/v1/commerce-gift-erp",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN"
+      ],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/gifts/gift-erp.controller.ts",
+      "summary": "查看聚水潭售后兑换卡联动状态",
+      "request": "无；仅超级管理员",
+      "response": "私有监听配置、更新时间、待核对数、最近检查及脱敏错误；无密钥",
+      "dependency": "主库礼品兑换；默认关闭，保持维护状态",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/gifts/gift-erp.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "GiftErpController.configure",
+      "method": "PUT",
+      "path": "/api/saydian-app/admin/v1/commerce-gift-erp",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN"
+      ],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/gifts/gift-erp.controller.ts",
+      "summary": "配置聚水潭售后兑换卡联动",
+      "request": "{enabled:boolean,shopIds:正整数数组最多20,startAt:ISO时间,expectedUpdatedAt:ISO或首次null}；仅中国站超级管理员",
+      "response": "最新配置状态；申请冻结，good_status=SELLER_RECEIVED即作废，不等待平台退款；尚未收货的撤销/驳回解除本单冻结；并发修改409；开始后起始时间和已有店铺不可移除；暂停不自动解冻",
+      "dependency": "主库礼品兑换；固定只读聚水潭接口，明文密钥不返回",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/gifts/gift-erp.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "GiftErpController.logs",
+      "method": "GET",
+      "path": "/api/saydian-app/admin/v1/commerce-gift-erp/logs",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN"
+      ],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "*",
+          "type": "Record<string, string>",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/gifts/gift-erp.controller.ts",
+      "summary": "查看售后冻结和作废日志",
+      "request": "page；仅超级管理员",
+      "response": "分页20条；动作、卡号、ERP售后及订单标识、前后状态、核对原因，不含ERP原始客户信息",
+      "dependency": "主库AuditLog；no-store",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/gifts/gift-erp.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "GiftQueryController.login",
       "method": "POST",
       "path": "/api/saydian-app/gift-query/v1/login",

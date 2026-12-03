@@ -7,6 +7,7 @@ import {
   GiftNoStoreInterceptor,
 } from "./gift.controller";
 import { GiftService } from "./gift.service";
+import { GiftErpController } from "./gift-erp.controller";
 import { GiftQueryService } from "./gift-query.service";
 import {
   GiftQueryAdminController,
@@ -18,6 +19,7 @@ import {
   controllers: [
     GiftController,
     GiftAdminController,
+    GiftErpController,
     GiftQueryController,
     GiftQueryAdminController,
   ],

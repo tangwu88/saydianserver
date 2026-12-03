@@ -1,0 +1,349 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  GiftErpAfterSaleWorker,
+  matchGiftErpCards,
+} from "./gift-erp-aftersale-worker";
+import { giftErpConfigKey, giftErpCursorKey } from "@saydian/app-contracts";
+const sale = {
+  as_id: 1,
+  o_id: 2,
+  shop_id: 3,
+  items: [{ sku_id: "SKU", qty: 1, outer_oi_id: "line" }],
+};
+function fixture(patch: Record<string, unknown> = {}) {
+  const ship = {
+    shop_id: 3,
+    o_id: 2,
+    io_id: 4,
+    order_type: "普通订单",
+    status: "Confirmed",
+    items: [{ sku_id: "SKU", qty: 1, outer_oi_id: "line" }],
+    sns: [{ sku_id: "SKU", sn: "SERIAL" }],
+    ...patch,
+  };
+  const hit = {
+    sku_sn: "SERIAL",
+    sku_id: "SKU",
+    shop_id: 3,
+    o_id: 2,
+    io_id: 4,
+    type: "SerialNumber",
+    status: "Out",
+    remark: "80100611",
+  };
+  const call = vi.fn(async (path, biz) =>
+    path.includes("skusn")
+      ? [hit]
+      : { datas: biz.archive ? [] : [ship], has_next: false },
+  );
+  return { ship, hit, call };
+}
+afterEach(() => vi.unstubAllEnvs());
+describe("ERP serial and original shipment match", () => {
+  it("reads only a verified serial's remark", async () => {
+    const h = fixture();
+    expect(await matchGiftErpCards(sale, h.call)).toEqual(["80100611"]);
+    expect(h.call.mock.calls.at(-1)?.[1]).toMatchObject({
+      sku_sns: ["SERIAL"],
+    });
+  });
+  it("supports the website tenant's nested tracking data array", async () => {
+    const h = fixture();
+    expect(
+      await matchGiftErpCards(sale, async (path, biz) =>
+        path.includes("skusn") ? { data: [h.hit] } : h.call(path, biz),
+      ),
+    ).toEqual(["80100611"]);
+  });
+  it("proves a returned serial against the original outbound plus exact after-sale serial when its current IO changed", async () => {
+    const h = fixture();
+    h.hit.io_id = 5;
+    h.hit.status = "Pack";
+    const returned = {
+      ...sale,
+      type: "普通退货",
+      status: "Confirmed",
+      shop_status: "WAIT_SELLER_CONFIRM_GOODS",
+      good_status: "SELLER_RECEIVED",
+      sns: [{ sku_id: "SKU", sn: "SERIAL" }],
+    };
+    expect(
+      await matchGiftErpCards(returned, async (path, biz) =>
+        path.includes("skusn") ? { data: [h.hit] } : h.call(path, biz),
+      ),
+    ).toEqual(["80100611"]);
+    await expect(
+      matchGiftErpCards({ ...returned, sns: [] }, h.call),
+    ).rejects.toThrow(/关系/);
+    await expect(
+      matchGiftErpCards(
+        {
+          ...returned,
+          shop_status: "WAIT_SELLER_AGREE",
+          good_status: "BUYER_RECEIVED",
+        },
+        h.call,
+      ),
+    ).rejects.toThrow(/关系/);
+    h.hit.o_id = 99;
+    await expect(matchGiftErpCards(returned, h.call)).rejects.toThrow(/关系/);
+  });
+  it.each(["o_id", "shop_id", "io_id", "sku_id", "type"])(
+    "rejects mismatched %s",
+    async (field) => {
+      const h = fixture();
+      (h.hit as any)[field] = "OTHER";
+      await expect(matchGiftErpCards(sale, h.call)).rejects.toThrow(/关系/);
+    },
+  );
+  it("rejects a MAC remark and arbitrary text", async () => {
+    const h = fixture();
+    h.hit.remark = "80:10:06:11:22:33";
+    await expect(matchGiftErpCards(sale, h.call)).rejects.toThrow(/备注/);
+  });
+  it("does not infer a partial quantity return from the whole order", async () => {
+    const h = fixture({
+      items: [{ sku_id: "SKU", qty: 2, outer_oi_id: "line" }],
+      sns: [
+        { sku_id: "SKU", sn: "SERIAL" },
+        { sku_id: "SKU", sn: "OTHER" },
+      ],
+    });
+    await expect(matchGiftErpCards(sale, h.call)).rejects.toThrow(/唯一码/);
+    expect(
+      await matchGiftErpCards(
+        { ...sale, sns: [{ sku_id: "SKU", sn: "SERIAL" }] },
+        h.call,
+      ),
+    ).toEqual(["80100611"]);
+  });
+  it("rejects missing pagination and duplicate serial records", async () => {
+    await expect(
+      matchGiftErpCards(sale, async () => ({ datas: [] })),
+    ).rejects.toThrow(/分页/);
+    const h = fixture();
+    await expect(
+      matchGiftErpCards(sale, async (path, biz) =>
+        path.includes("skusn") ? [h.hit, h.hit] : h.call(path, biz),
+      ),
+    ).rejects.toThrow(/不唯一/);
+  });
+  it.each([
+    "MAINTENANCE_READ_ONLY",
+    "BUSINESS_WRITES_PAUSED",
+    "WORKER_OUTBOUND_PAUSED",
+  ])("does no reads or writes during %s", async (flag) => {
+    vi.stubEnv(flag, "true");
+    vi.stubEnv("JUSHUITAN_OUTBOUND_ENABLED", "false");
+    const findUnique = vi.fn();
+    await new GiftErpAfterSaleWorker({
+      appSetting: { findUnique },
+    } as any).runOnce();
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+});
+
+function integrationFixture() {
+  vi.stubEnv("JUSHUITAN_APP_KEY", "synthetic-key");
+  vi.stubEnv("JUSHUITAN_APP_SECRET", "synthetic-secret");
+  vi.stubEnv("JUSHUITAN_ACCESS_TOKEN", "synthetic-token");
+  vi.stubEnv("DEPLOYMENT_SITE", "cn");
+  vi.stubEnv("WORKER_OUTBOUND_PAUSED", "false");
+  vi.stubEnv("BUSINESS_WRITES_PAUSED", "false");
+  vi.stubEnv("MAINTENANCE_READ_ONLY", "false");
+  let settings = new Map<string, any>([
+    [
+      giftErpConfigKey,
+      {
+        key: giftErpConfigKey,
+        public: false,
+        value: {
+          enabled: true,
+          shopIds: [3],
+          startAt: new Date(Date.now() - 3600_000).toISOString(),
+        },
+        updatedAt: new Date(),
+      },
+    ],
+  ]);
+  let card: any = {
+    id: "00000000-0000-4000-8000-000000000001",
+    cardNo: "80100611",
+    status: "ACTIVE",
+    version: 0,
+  };
+  let audits: any[] = [];
+  const db: any = {
+    appSetting: {
+      findUnique: vi.fn(async ({ where }: any) =>
+        structuredClone(settings.get(where.key) ?? null),
+      ),
+      findMany: vi.fn(async ({ where, take }: any) =>
+        [...settings.values()]
+          .filter((x) => x.key.startsWith(where.key.startsWith))
+          .slice(0, take),
+      ),
+      upsert: vi.fn(async ({ where, create, update }: any) => {
+        const row = {
+          ...(settings.get(where.key) ?? create),
+          ...(settings.has(where.key) ? update : {}),
+          updatedAt: new Date(),
+        };
+        settings.set(where.key, row);
+        return row;
+      }),
+      update: vi.fn(async ({ where, data }: any) => {
+        const row = {
+          ...settings.get(where.key),
+          ...data,
+          updatedAt: new Date(),
+        };
+        settings.set(where.key, row);
+        return row;
+      }),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        settings.delete(where.key);
+        return { count: 1 };
+      }),
+    },
+    integrationConfig: {
+      findUnique: vi.fn(async () => ({ state: "CONFIGURED" })),
+    },
+    integrationSecret: { findUnique: vi.fn(async () => null) },
+    commerceGiftCard: {
+      findUnique: vi.fn(async ({ where }: any) =>
+        where.cardNo === card.cardNo ? { ...card } : null,
+      ),
+      update: vi.fn(async ({ data }: any) => {
+        card = { ...card, status: data.status, version: card.version + 1 };
+        return card;
+      }),
+    },
+    auditLog: {
+      create: vi.fn(async ({ data }: any) => {
+        audits.push(data);
+        return data;
+      }),
+    },
+    $queryRaw: vi.fn(async () => []),
+    $transaction: async (fn: any) => {
+      const before = structuredClone(settings),
+        previousCard = { ...card },
+        beforeAudits = [...audits];
+      try {
+        return await fn(db);
+      } catch (e) {
+        settings = before;
+        card = previousCard;
+        audits = beforeAudits;
+        throw e;
+      }
+    },
+  };
+  const data: any = {
+    ...sale,
+    type: "普通退货",
+    status: "WaitConfirm",
+    shop_status: "WAIT_SELLER_AGREE",
+    good_status: "BUYER_RECEIVED",
+    modified: new Date().toISOString(),
+    ts: "1",
+    so_id: "SYNTHETIC-ORDER",
+  };
+  const h = fixture();
+  let afterRequest = () => {};
+  const request = vi.fn(async (url: any, options: any) => {
+    expect(new URL(url).hostname).toBe("openapi.jushuitan.com");
+    expect(options.redirect).toBe("error");
+    const params = new URLSearchParams(options.body),
+      biz = JSON.parse(params.get("biz")!);
+    expect(params.get("sign")).toMatch(/^[a-f0-9]{32}$/);
+    const result = String(url).includes("refund/single/query")
+      ? { datas: [data], has_next: false }
+      : await h.call(String(url), biz);
+    afterRequest();
+    return new Response(JSON.stringify({ code: 0, data: result }));
+  });
+  return {
+    db,
+    data,
+    hit: h.hit,
+    request,
+    run: () => new GiftErpAfterSaleWorker(db, request as any).runOnce(),
+    card: () => card,
+    settings: () => settings,
+    audits: () => audits,
+    onRequest: (fn: () => void) => {
+      afterRequest = fn;
+    },
+  };
+}
+describe("durable ERP polling and gift actions", () => {
+  it("freezes, ignores replay, releases and finally voids while keeping source data private", async () => {
+    const h = integrationFixture();
+    await h.run();
+    expect(h.card().status).toBe("FROZEN");
+    expect(h.audits().filter((x) => x.action === "GIFT_ERP_HOLD")).toHaveLength(
+      1,
+    );
+    await h.run();
+    expect(h.audits().filter((x) => x.action === "GIFT_ERP_HOLD")).toHaveLength(
+      1,
+    );
+    h.data.ts = "2";
+    h.data.shop_status = "CLOSED";
+    await h.run();
+    expect(h.card().status).toBe("ACTIVE");
+    h.data.ts = "3";
+    h.data.shop_status = "WAIT_SELLER_AGREE";
+    await h.run();
+    expect(h.card().status).toBe("FROZEN");
+    h.data.ts = "4";
+    h.data.shop_status = "WAIT_SELLER_CONFIRM_GOODS";
+    h.data.good_status = "SELLER_RECEIVED";
+    h.data.status = "Confirmed";
+    await h.run();
+    expect(h.card().status).toBe("VOID");
+    h.data.ts = "5";
+    h.data.shop_status = "CLOSED";
+    h.data.good_status = "BUYER_RECEIVED";
+    await h.run();
+    expect(h.card().status).toBe("VOID");
+    expect(JSON.stringify([...h.settings().values()])).not.toContain(
+      "synthetic-token",
+    );
+    expect(JSON.stringify(h.audits())).not.toContain("synthetic-secret");
+  });
+  it("persists an unambiguous matching failure and retries from a fresh ERP read", async () => {
+    const h = integrationFixture();
+    h.hit.remark = "MAC:80:10:06:11:22:33";
+    await h.run();
+    expect(h.card().status).toBe("ACTIVE");
+    expect(h.settings().has("commerce_gift_erp_review_3_1")).toBe(true);
+    expect(h.settings().get(giftErpCursorKey).value.cursors["3_false"]).toBe(1);
+    h.hit.remark = "80100611";
+    await h.run();
+    expect(h.card().status).toBe("FROZEN");
+    expect(h.settings().has("commerce_gift_erp_review_3_1")).toBe(false);
+  });
+  it("honors a pause saved while the ERP request is in flight", async () => {
+    const h = integrationFixture();
+    h.onRequest(() => {
+      const config = h.settings().get(giftErpConfigKey);
+      config.value.enabled = false;
+      config.updatedAt = new Date(config.updatedAt.valueOf() + 1000);
+    });
+    await h.run();
+    expect(h.card().status).toBe("ACTIVE");
+    expect(h.audits()).toHaveLength(0);
+  });
+  it("is disabled by default and on the US site", async () => {
+    const h = integrationFixture();
+    h.settings().delete(giftErpConfigKey);
+    await h.run();
+    expect(h.request).not.toHaveBeenCalled();
+    vi.stubEnv("DEPLOYMENT_SITE", "us");
+    await h.run();
+    expect(h.request).not.toHaveBeenCalled();
+  });
+});

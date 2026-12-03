@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **683 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **686 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -440,7 +440,7 @@
 | `GET /api/saydian-app/v2/files/:id/image` | 公开商品图片轻量版本 | public | path:id，query:width，header:if-none-match；id为公开admin-content图片UUID；width必填，仅160/480/960/1440；If-None-Match可选 | WebP图片原比例缩小不放大；ETag/304及24小时浏览器缓存；不存在或私有图片404 | 只允许ACTIVE、无会员所有者的admin-content；原图接口不变；不代理外部URL；处理并发/输入像素/字节与缓存有界 |
 | `GET /api/saydian-app/v2/files/:id` | 获取公开头像 | public | path:id；id=文件 UUID；仅 ACTIVE 且 purpose=avatar 或 admin-content 的文件 | 原始文件流，不包裹 JSON；反馈/ECG 不可经此接口下载 | 原有对象存储或 Say Ring 专用服务器持久目录 |
 
-## 管理后台接口（214）
+## 管理后台接口（217）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -608,6 +608,9 @@
 | `POST /api/saydian-app/admin/v1/commerce/withdrawals/:id/review` | 审批提现申请 | admin: SUPER_ADMIN, FINANCE | path:id；{version,idempotencyKey,decision:APPROVE/REJECT,note}；拒绝同事务释放冻结 | 提现记录；重复同键幂等，异参或旧版本409 | 主库资金账本 |
 | `POST /api/saydian-app/admin/v1/commerce/withdrawals/:id/manual-receipt` | 登记真实人工转账回执 | admin: SUPER_ADMIN, FINANCE | path:id；{version,idempotencyKey,providerTransferId,amountCents,recipientOpenId,receiptReference,evidence,completedAt,confirmedExternalResult:true}；核验金额及收款身份 | 提现记录；仅登记已完成的真实转账，不发起任何第三方付款 | 财务人工核验凭证 |
 | `POST /api/saydian-app/admin/v1/commerce/withdrawals/:id/verify-original-transfer` | 核验迁入在途原转账结果 | admin: SUPER_ADMIN, FINANCE | path:id；回执字段同manual-receipt，另result=SUCCEEDED/FAILED；必须原转账号一致、已接管且PROCESSING/WAIT_USER_CONFIRM | 成功结账或失败释放冻结；不得创建新转账单 | 原渠道回执 |
+| `GET /api/saydian-app/admin/v1/commerce-gift-erp` | 查看聚水潭售后兑换卡联动状态 | admin: SUPER_ADMIN | 无；仅超级管理员 | 私有监听配置、更新时间、待核对数、最近检查及脱敏错误；无密钥 | 主库礼品兑换；默认关闭，保持维护状态 |
+| `PUT /api/saydian-app/admin/v1/commerce-gift-erp` | 配置聚水潭售后兑换卡联动 | admin: SUPER_ADMIN | {enabled:boolean,shopIds:正整数数组最多20,startAt:ISO时间,expectedUpdatedAt:ISO或首次null}；仅中国站超级管理员 | 最新配置状态；申请冻结，good_status=SELLER_RECEIVED即作废，不等待平台退款；尚未收货的撤销/驳回解除本单冻结；并发修改409；开始后起始时间和已有店铺不可移除；暂停不自动解冻 | 主库礼品兑换；固定只读聚水潭接口，明文密钥不返回 |
+| `GET /api/saydian-app/admin/v1/commerce-gift-erp/logs` | 查看售后冻结和作废日志 | admin: SUPER_ADMIN | query:*；page；仅超级管理员 | 分页20条；动作、卡号、ERP售后及订单标识、前后状态、核对原因，不含ERP原始客户信息 | 主库AuditLog；no-store |
 | `GET /api/saydian-app/admin/v1/commerce-gift-query-accounts` | 查询账号及累计统计 | admin: SUPER_ADMIN | 仅总管理员 | 账号公开字段、version、累计查询/无效请求/卡数/已兑换数、最近查询时间；不含密码Hash | 最多100账号；不分页；同卡多次查询分别计数 |
 | `POST /api/saydian-app/admin/v1/commerce-gift-query-accounts` | 创建独立查询账号 | admin: SUPER_ADMIN | {username,displayName,password,active}；账号3至64位字母数字_-；密码至少10字符最多72字节 | 账号公开字段；不返回密码 | 总管理员；bcrypt12；管理员操作审计 |
 | `PUT /api/saydian-app/admin/v1/commerce-gift-query-accounts/:id` | 编辑、停用或重设查询账号密码 | admin: SUPER_ADMIN | path:id；path:id；{displayName,active,version,password?}；密码留空保留 | 账号公开字段及递增version | 总管理员；并发版本检查；撤销该账号所有旧会话；保留历史日志 |
