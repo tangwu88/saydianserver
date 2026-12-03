@@ -25,3 +25,11 @@ PR77首轮CI 47094624771在隔离gift实库检查失败：两项新增用例发�
 第二轮CI 47099213242：锁修复后的ERP配置实库保存成功，但冻结卡被既有gift_card_status_check拒绝（旧约束仅允许DRAFT/ACTIVE/REDEEMED/VOID）。此前“无迁移”判断不成立，本轮追加独立验收的20261203120000_gift_erp_freeze：事务内只扩充FROZEN合法值，不更新任何行，5秒锁等待超时即回滚，保留未知状态拒绝约束。SQL哈希67c879f235b750bb4527601134d6260f9ebd64293382bbe8b7b3cbe79e2e3992固定登记于compatible-migrations。CI新增独立gift-erp升级演练：从此次迁移前schema开始、含旧会员/商品/订单/支付/已兑换卡/兑换记录，比较所有既有列与行不变，冻结可写、未知状态仍拒绝，演练更新全部ROLLBACK；随后完整gift_test验收仍须通过。该验收与常规新库建表分开，尚未上线或处理真实卡。
 
 迁移与升级演练工具补齐后，根级api:docs:check、tools:test、typecheck、test、build、git diff --check再次全部通过；本地仍无PG，独立升级与34项gift实库断言由CI验收。发布前再次fetch核对基线。
+
+## 最终线上验收
+
+PR77第三轮CI 47106176020全部成功；独立gift-erp升级收据比较140张既有表、9条合成旧业务记录，旧订单/支付/兑换记录不变，约束全部已验证。主线合并557007564df1b7513dce8f9644c2055a18982511；主线CI 47110553778的verify成功，CN自动部署因GHCR传输耗时达上限被取消（非业务测试失败），US明确跳过。原始镜像导出47118747495与HTTPS导入47121408261成功（artifact15727845257，373078666字节），每个分片及原镜像摘要/版本均校验，未重新构建替代镜像。仅此后以offline_images=true重试同SHA。
+
+Deploy production 47132391860成功：预检只挂起本轮FROZEN约束迁移；迁移已成功应用，三个原始镜像核验，生产备份恢复和双路readiness通过，部署脚本确认既有业务开关保持。/health/ready及/global/health/ready实际回读revision均为557007564df1b7513dce8f9644c2055a18982511。线上admin资产index-CNcHQmuN.js已包含作废记录及接口路径，未登录请求void-records返回401。/down2、/down、/down/international、/down/legacy均核对线上资源含市场列表和在线下载安装文案。未使用真实卡演练写入，也未启用ERP监听；监听店铺范围问题仍待用户答复，功能配置入口已发布。
+
+曾准备仅允许查看本次发布进度/停止精确摘要下载的SSH专用窗口，但用户未在本轮登录；原有受限发布流程自行完成后关闭该窗口，未取得或记录密码，未操作远端进程。日志、原清单、最终回执保留在ignored artifacts。最终此次记录为文档补充提交，不改变已验收上线代码，不触发新部署。
