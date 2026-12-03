@@ -100,6 +100,12 @@ export async function applyGiftErpCase(
           caseKey: input.caseKey,
           sourceVersion: input.version,
           ...input.evidence,
+          reason:
+            input.phase === "VOID"
+              ? "聚水潭售后确认收货，自动作废兑换卡"
+              : input.phase === "HOLD"
+                ? "聚水潭售后申请，暂时冻结兑换卡"
+                : "售后未收货且已撤销或驳回，解除本单冻结",
           redeemedOrderPreserved:
             card.status === "REDEEMED" || stored?.previousStatus === "REDEEMED",
         },

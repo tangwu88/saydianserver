@@ -28729,6 +28729,40 @@
       }
     },
     {
+      "key": "GiftErpController.voidRecords",
+      "method": "GET",
+      "path": "/api/saydian-app/admin/v1/commerce-gift-erp/void-records",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN"
+      ],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "*",
+          "type": "Record<string, string>",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/gifts/gift-erp.controller.ts",
+      "summary": "查询兑换卡作废记录",
+      "request": "q可查询卡号/订单号/ERP内部订单号/售后单号，最多80字；source=MANUAL/ERP可选；page；仅超级管理员",
+      "response": "只读分页20条，统一既有手动作废与售后确认收货自动作废审计：卡号、作废时间、来源、原因、操作人、关联订单及售后单、前后状态；无删除或回写",
+      "dependency": "主库AuditLog；no-store；保留历史，不补造业务记录",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/gifts/gift-erp.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "GiftQueryController.login",
       "method": "POST",
       "path": "/api/saydian-app/gift-query/v1/login",

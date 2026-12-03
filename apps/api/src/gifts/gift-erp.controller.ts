@@ -142,4 +142,106 @@ export class GiftErpController {
     ]);
     return { items, total, page };
   }
+  @Get("void-records")
+  async voidRecords(@Query() query: Record<string, string>) {
+    const page = Math.max(
+      1,
+      Math.min(10000, Number.parseInt(String(query.page || "1"), 10) || 1),
+    );
+    const q = String(query.q || "").trim();
+    if (q.length > 80) throw new BadRequestException("查询内容最多80个字符");
+    if (query.source && !["MANUAL", "ERP"].includes(query.source))
+      throw new BadRequestException("作废来源无效");
+    const actions =
+      query.source === "MANUAL"
+        ? ["GIFT_CARD_VOID"]
+        : query.source === "ERP"
+          ? ["GIFT_ERP_VOID"]
+          : ["GIFT_CARD_VOID", "GIFT_ERP_VOID"];
+    const where: Prisma.AuditLogWhereInput = {
+      action: { in: actions },
+      ...(q
+        ? {
+            OR: ["cardNo", "orderNo", "orderId", "asId", "caseKey"].map(
+              (field) => ({ afterJson: { path: [field], string_contains: q } }),
+            ),
+          }
+        : {}),
+    };
+    const [records, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * 20,
+        take: 20,
+        select: {
+          id: true,
+          action: true,
+          entityId: true,
+          actorId: true,
+          actorType: true,
+          beforeJson: true,
+          afterJson: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+    const actorIds = [
+      ...new Set(
+        records
+          .filter(
+            (row) =>
+              row.actorType === "ADMIN" &&
+              /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
+                row.actorId,
+              ),
+          )
+          .map((row) => row.actorId),
+      ),
+    ];
+    const admins = actorIds.length
+      ? await this.prisma.adminUser.findMany({
+          where: { id: { in: actorIds } },
+          select: { id: true, username: true, displayName: true },
+        })
+      : [];
+    const byAdmin = new Map(
+      admins.map((admin) => [admin.id, admin.displayName || admin.username]),
+    );
+    return {
+      items: records.map((row) => {
+        const after = safeObject(row.afterJson),
+          before = safeObject(row.beforeJson),
+          automatic = row.action === "GIFT_ERP_VOID";
+        return {
+          id: row.id,
+          cardNo: String(after.cardNo || before.cardNo || ""),
+          cardId: row.entityId,
+          voidedAt: row.createdAt,
+          source: automatic ? "ERP" : "MANUAL",
+          reason: String(
+            after.reason ||
+              (automatic
+                ? "聚水潭售后确认收货，自动作废兑换卡"
+                : "管理员手动作废"),
+          ),
+          operatorName: automatic
+            ? "系统自动"
+            : byAdmin.get(row.actorId) || "管理员",
+          operatorId: row.actorId,
+          orderNo: String(after.orderNo || ""),
+          erpOrderId: String(after.orderId || ""),
+          afterSaleId: String(after.asId || ""),
+          caseKey: String(after.caseKey || ""),
+          beforeStatus: String(before.status || ""),
+          afterStatus: String(after.status || "VOID"),
+          receiptStatus: automatic ? String(after.goodStatus || "") : "",
+          redeemedOrderPreserved: after.redeemedOrderPreserved === true,
+        };
+      }),
+      total,
+      page,
+    };
+  }
 }

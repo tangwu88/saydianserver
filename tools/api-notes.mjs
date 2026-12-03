@@ -110,6 +110,7 @@ export const notes = {
   "GiftErpController.status": entry("查看聚水潭售后兑换卡联动状态", "无；仅超级管理员", "私有监听配置、更新时间、待核对数、最近检查及脱敏错误；无密钥", "主库礼品兑换；默认关闭，保持维护状态"),
   "GiftErpController.configure": entry("配置聚水潭售后兑换卡联动", "{enabled:boolean,shopIds:正整数数组最多20,startAt:ISO时间,expectedUpdatedAt:ISO或首次null}；仅中国站超级管理员", "最新配置状态；申请冻结，good_status=SELLER_RECEIVED即作废，不等待平台退款；尚未收货的撤销/驳回解除本单冻结；并发修改409；开始后起始时间和已有店铺不可移除；暂停不自动解冻", "主库礼品兑换；固定只读聚水潭接口，明文密钥不返回"),
   "GiftErpController.logs": entry("查看售后冻结和作废日志", "page；仅超级管理员", "分页20条；动作、卡号、ERP售后及订单标识、前后状态、核对原因，不含ERP原始客户信息", "主库AuditLog；no-store"),
+  "GiftErpController.voidRecords": entry("查询兑换卡作废记录", "q可查询卡号/订单号/ERP内部订单号/售后单号，最多80字；source=MANUAL/ERP可选；page；仅超级管理员", "只读分页20条，统一既有手动作废与售后确认收货自动作废审计：卡号、作废时间、来源、原因、操作人、关联订单及售后单、前后状态；无删除或回写", "主库AuditLog；no-store；保留历史，不补造业务记录"),
   "GiftAdminController.batches": entry("查询礼品卡生成批次","q/page","分页元数据；不补导明文","主库礼品兑换；鉴权、分维度限频和不可变交易记录"),
   "GiftAdminController.cards": entry("查询礼品卡","q/page/batchId/status","编号、卡号、当前商品、允许规格、状态及关联订单；无哈希","主库礼品兑换；鉴权、分维度限频和不可变交易记录"),
   "GiftAdminController.records": entry("查询礼品兑换记录","q/page","会员ID、验证手机号及时间、兑换时间、可信IP、订单号和商品地址快照","主库礼品兑换；鉴权、分维度限频和不可变交易记录"),

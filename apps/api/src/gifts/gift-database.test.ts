@@ -215,6 +215,8 @@ describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
       expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("VOID");
       if (record) expect(await prisma.commerceOrder.findUnique({ where: { id: record.orderId } })).not.toBeNull();
       expect(await prisma.auditLog.count({ where: { entityId: a.card.id, action: "GIFT_ERP_HOLD" } })).toBe(1);
+      const voidLog=await prisma.auditLog.findFirstOrThrow({where:{entityId:a.card.id,action:"GIFT_ERP_VOID"}});
+      expect(voidLog.afterJson).toMatchObject({cardNo:a.card.cardNo,status:"VOID",reason:"聚水潭售后确认收货，自动作废兑换卡"});
     });
     it("atomically retains a second hold and rolls back missing-card batches", async () => {
       const a = await ready(), first = randomUUID(), second = randomUUID();

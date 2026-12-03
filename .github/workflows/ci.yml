@@ -80,6 +80,7 @@ jobs:
           pnpm api:docs:check
           pnpm tools:test
           python3 -B deploy/scripts/verify-runtime-artifact.test.py
+          python3 -B tools/test-gift-erp-readonly.py
           node --test deploy/us/*.test.mjs
           python3 -B deploy/us/capacity_test.py
           python3 -B deploy/us/bootstrap_test.py
