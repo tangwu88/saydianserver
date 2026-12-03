@@ -50,6 +50,20 @@ const manifest = {
 };
 
 describe("international download settings", () => {
+  it.each(["saydian-global", "say-ring", "saydian-app-cn"])("retains independent markets across a save and reopen for %s", product => {
+    const id = product === "say-ring" ? "cn.saydian.ring" : product === "saydian-app-cn" ? "cc.saidian.app" : "cn.saydian.app.global";
+    const markets = [{ name: `市场-${product}`, url: `https://example.com/${product}` }];
+    const value = { ...manifest, product, releases: manifest.releases.map(r => ({ ...r,
+      packageId: r.platform === "ios" && product === "saydian-app-cn" ? "" : id + (r.platform === "harmonyos" ? ".hm" : ""),
+      ...(r.platform === "android" ? { markets, ...(product === "saydian-app-cn" ? { destination: { ...r.destination, fileName: "saydian-app-cn-test.apk", url: "/global/down/files/saydian-app-cn-test.apk" } } : {}) } : {}),
+    })) };
+    const read = product === "say-ring" ? sayRingDownloadManifestToEditor : product === "saydian-app-cn" ? cnDownloadManifestToEditor : globalDownloadManifestToEditor;
+    const write = product === "say-ring" ? sayRingDownloadEditorToManifest : product === "saydian-app-cn" ? cnDownloadEditorToManifest : globalDownloadEditorToManifest;
+    const editor = read(value);
+    expect(read(write(editor)).releases.android.markets).toEqual(markets);
+    const draft = createGlobalDownloadDraft();
+    expect(draft.releases.android.markets).toEqual([]);
+  });
   it("roundtrips iPhone review status without publishing a TestFlight link", () => {
     const editor = globalDownloadManifestToEditor(manifest);
     editor.releases.ios.versionName = "1.0.1";

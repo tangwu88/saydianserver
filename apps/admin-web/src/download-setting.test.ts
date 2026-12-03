@@ -49,6 +49,18 @@ const manifest = {
 };
 
 describe("download setting editor", () => {
+  it("adds, reorders, removes and reopens Android markets alongside the same APK", () => {
+    const editor = downloadManifestToEditor(manifest);
+    editor.releases.android.markets = [{ name: "市场一", url: "https://example.com/one" }, { name: "市场二", url: "https://example.com/two" }];
+    editor.releases.android.markets.reverse();
+    const saved = downloadEditorToManifest(editor);
+    expect(saved.releases[0]?.destination).toEqual(manifest.releases[0]?.destination);
+    const reopened = downloadManifestToEditor(saved);
+    expect(reopened.releases.android.markets.map(m => m.name)).toEqual(["市场二", "市场一"]);
+    reopened.releases.android.markets = [];
+    expect(downloadEditorToManifest(reopened).releases[0]?.markets).toBeUndefined();
+    expect(editor.releases.ios.markets).toEqual([]);
+  });
   it("reads a fallback manifest from the public setting wrapper", () => {
     expect(
       downloadManifestFromPublicData({ value: manifest, public: true }).releases,

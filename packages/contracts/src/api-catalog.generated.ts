@@ -51215,8 +51215,8 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/support/support.controller.ts",
       "summary": "App 下载与更新配置",
-      "request": "统一接口：不传product读取原赛电app_update；product=saydian-global读取Health的global_app_update；product=say-ring读取say_ring_app_update",
-      "response": "DownloadManifest v1；Android/iPhone/HarmonyOS各一项，coming_soon无destination；iPhone可附pendingReason=review表示等待审核，不提供安装链接；Health与Say Ring强制realm=global及逐项独立packageId；Android/HarmonyOS支持同源直包或HTTPS应用市场链接；无公开配置404",
+      "request": "统一接口：不传product读取原赛电app_update；product=saydian-global读取Health的global_app_update；product=say-ring读取say_ring_app_update；product=saydian-app-cn读取cn_app_update",
+      "response": "DownloadManifest v1；Android/iPhone/HarmonyOS各一项，coming_soon无destination；iPhone可附pendingReason=review表示等待审核，不提供安装链接；Health与Say Ring强制realm=global及逐项独立packageId；Android/HarmonyOS支持同源直包或HTTPS应用市场链接；Android可附markets:[{name,url}]（最多20个，名称1–40字、HTTPS地址最多500字、禁止凭据和重复链接），按配置顺序显示，待开放时保留配置但隐藏入口；无公开配置404",
       "dependency": "核心服务",
       "successStatus": 200,
       "contract": {

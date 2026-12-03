@@ -39,6 +39,7 @@ export function createGlobalDownloadDraft(): DownloadManifestEditor {
           fileName: "",
           sizeBytes: 0,
           sha256: "",
+          markets: [] as DownloadManifestEditor["releases"]["android"]["markets"],
         },
       ]),
     ) as DownloadManifestEditor["releases"],

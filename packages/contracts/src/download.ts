@@ -19,6 +19,12 @@ export interface DownloadReleaseContract {
   status: DownloadReleaseStatus;
   pendingReason?: "review";
   destination?: DownloadDestinationContract;
+  markets?: DownloadMarketContract[];
+}
+
+export interface DownloadMarketContract {
+  name: string;
+  url: string;
 }
 
 export interface DownloadManifestContract {
@@ -67,6 +73,7 @@ function parseDownloadRelease(input: unknown): DownloadReleaseContract {
   if (!(downloadPlatforms as readonly string[]).includes(platform))
     throw new Error("下载平台不受支持");
   const typedPlatform = platform as DownloadPlatform;
+  const markets = parseMarkets(source.markets, typedPlatform);
   const versionName = requiredString(
     source.versionName,
     `${platform}.versionName`,
@@ -95,6 +102,7 @@ function parseDownloadRelease(input: unknown): DownloadReleaseContract {
       versionName,
       buildNumber: Number(buildNumber),
       status,
+      ...(markets !== undefined ? { markets } : {}),
       ...(source.pendingReason === "review"
         ? { pendingReason: "review" as const }
         : {}),
@@ -110,7 +118,36 @@ function parseDownloadRelease(input: unknown): DownloadReleaseContract {
     buildNumber: Number(buildNumber),
     status,
     destination,
+    ...(markets !== undefined ? { markets } : {}),
   };
+}
+
+function parseMarkets(
+  input: unknown,
+  platform: DownloadPlatform,
+): DownloadMarketContract[] | undefined {
+  if (input === undefined) return undefined;
+  if (platform !== "android") throw new Error("应用市场列表仅适用于 Android");
+  if (!Array.isArray(input) || input.length > 20)
+    throw new Error("Android 应用市场最多配置 20 个");
+  const seen = new Set<string>();
+  return input.map((entry, index) => {
+    const source = recordValue(entry, "应用市场必须包含名称和链接");
+    const name = requiredString(source.name, `应用市场 ${index + 1} 名称`, 40);
+    const url = requiredString(source.url, `应用市场 ${index + 1} 链接`, 500);
+    let target: URL;
+    try {
+      target = new URL(url);
+    } catch {
+      throw new Error(`应用市场 ${index + 1} 链接无效`);
+    }
+    if (target.protocol !== "https:" || target.username || target.password)
+      throw new Error("应用市场链接必须使用 HTTPS，且不能包含账号密码");
+    const normalized = target.toString();
+    if (seen.has(normalized)) throw new Error("应用市场链接不能重复");
+    seen.add(normalized);
+    return { name, url: normalized };
+  });
 }
 
 function parseDownloadDestination(

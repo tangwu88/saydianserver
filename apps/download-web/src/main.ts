@@ -96,6 +96,20 @@ function renderRelease(release: DownloadReleaseContract): void {
     card,
     '[data-field="action"]',
   );
+  if (release.platform === "android" && release.status === "available" && release.markets?.length) {
+    const markets = requiredChild<HTMLElement>(card, '[data-field="markets"]');
+    const links = requiredChild<HTMLElement>(card, '[data-field="market-links"]');
+    links.replaceChildren(...release.markets.map(market => {
+      const link = document.createElement("a");
+      link.className = "market-link";
+      link.textContent = `前往${market.name}`;
+      link.href = market.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    }));
+    markets.classList.remove("is-hidden");
+  }
   if (release.status === "coming_soon" || !release.destination) {
     const awaitingReview = release.pendingReason === "review";
     badge.textContent = awaitingReview ? "等待审核" : "待开放";
