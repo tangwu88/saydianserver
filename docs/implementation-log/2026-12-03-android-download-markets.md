@@ -24,3 +24,9 @@
 - Edge 无头浏览器在 390/1440 宽度逐一验证 `/down2`、`/down`、`/down/international`、`/down/legacy`，三个合成市场名称、地址、顺序及外链属性正确，无横向溢出、页面异常。后台独立组件以合成数据验证添加、编辑、上移、删除及重开，手机/桌面截图均检查。未以合成浏览器回执冒充真实数据库写入或真实应用市场上架验收。
 - 私有本地证据：ignored `artifacts/android-markets-browser-receipt.json` 及 `artifacts/markets-*.png`，各检查 `android-markets-*.log`；没有提交构建产物、合成预览脚本或市场真实配置。
 - 提交前二次 fetch 成功，HEAD/origin/main 仍为 `0b8ae18de9d1807bcc492bcf90fb5dc9280f4ea5`。原工作区所有脏文件保持原状。仅提交本轮显式文件及本日志到独立功能分支，不推 main、不触发部署；线上发布与管理员填写真实市场链接均未执行。
+
+## 下载按钮位置调整
+
+用户看过模拟页后要求将 Android 下载按钮移至应用市场板块下方，并将文字改为「在线下载安装」。本次从功能提交 `37beba00d2bd8bb371098d19fff21030945e94e2` 继续，工作区干净；status/remote/fetch 后 origin/main 仍为 `0b8ae18de9d1807bcc492bcf90fb5dc9280f4ea5`，不合并或覆盖原工作树。仅调整 download-web 的 index.html、main.ts、styles.css 及本日志，保持原链接及其他平台行为。存在市场列表时按钮与列表间隔 16px；没有列表时按钮仍正常显示。串行检查及浏览器验收结果随后补充，未发布。
+
+本次串行 `pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm api:docs:check`、`pnpm tools:test` 和 `git diff --check` 均通过；实库未配置的跳过范围同前。Edge 在四种页面 390/1440 宽度重新验收，直接断言按钮文字与按钮位于市场板块下方，8 种布局通过；手机和桌面截图已更新，新增 Android 卡片局部截图。证据为 ignored `android-markets-layout-*.log` 与 `artifacts/markets-390-android-card.png` 等，仅使用合成配置；尚未上线。

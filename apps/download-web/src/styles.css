@@ -516,3 +516,4 @@ footer {
 .market-link { display: block; max-width: 100%; padding: 10px 14px; border: 1px solid #dce2ea; border-radius: 10px; color: #24604e; background: #f5faf7; text-decoration: none; overflow-wrap: anywhere; }
 .market-link:hover { background: #e9f5ee; }
 .market-link:focus-visible { outline: 2px solid #24604e; outline-offset: 3px; }
+.market-downloads:not(.is-hidden) + .download-button { margin-top: 16px; }

@@ -163,7 +163,7 @@ function renderRelease(release: DownloadReleaseContract): void {
   action.textContent =
     release.platform === "ios"
       ? "前往安装"
-      : `下载 ${labels[release.platform]} 版`;
+      : release.platform === "android" ? "在线下载安装" : `下载 ${labels[release.platform]} 版`;
   action.removeAttribute("aria-disabled");
   action.classList.remove("is-disabled");
   if (release.destination.kind === "direct")
