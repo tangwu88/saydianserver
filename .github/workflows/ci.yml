@@ -102,6 +102,8 @@ jobs:
         env:
           UPGRADE_SCOPE: sayheath-cn
         run: pnpm test:gifts:upgrade
+      - name: Rehearse after-sale freeze constraint with existing gift cards
+        run: UPGRADE_SCOPE=gift-erp pnpm test:gifts:upgrade
       - name: Isolated gift redemption transaction tests
         run: pnpm test:gifts:database
       - name: Rehearse gift inquiry schema upgrade without modifying existing rows

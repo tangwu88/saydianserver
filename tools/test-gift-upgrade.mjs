@@ -27,7 +27,8 @@ let created = false,
 const migrations = join(root, "apps/api/prisma/migrations"),
   sayHeathUpgrade = process.env.UPGRADE_SCOPE === "sayheath-cn",
   giftQueryUpgrade = process.env.UPGRADE_SCOPE === "gift-query",
-  cutoff = giftQueryUpgrade ? "20261125090000_gift_query_portal" : sayHeathUpgrade ? "20261111010000_sayheath" : "20261027090000_gift_redemption_channel";
+  giftErpUpgrade = process.env.UPGRADE_SCOPE === "gift-erp",
+  cutoff = giftErpUpgrade ? "20261203120000_gift_erp_freeze" : giftQueryUpgrade ? "20261125090000_gift_query_portal" : sayHeathUpgrade ? "20261111010000_sayheath" : "20261027090000_gift_redemption_channel";
 const files = (await readdir(migrations))
   .filter((name) => /^\d/.test(name))
   .sort();
@@ -130,7 +131,7 @@ try {
     'INSERT INTO "PaymentIntent" (id,"paymentNo","userId","businessType","businessId","commerceOrderId",channel,status,"amountCents",description,"idempotencyKey","updatedAt") VALUES ($1,$2,$3,\'COMMERCE_ORDER\',$4::text,$4::uuid,\'WECHAT_JSAPI\',\'SUCCEEDED\',12345,\'合成原支付\',$5,NOW())',
     [payment, "UPGRADE-" + payment, user, order, "upgrade-" + payment],
   );
-  if (giftQueryUpgrade) {
+  if (giftQueryUpgrade || giftErpUpgrade) {
     const batch = randomUUID(), card = randomUUID();
     await db.query('INSERT INTO "CommerceGiftBatch" (id,"batchNo",name,"requestKey","requestHash","createdById") VALUES ($1,$2,\'合成原批次\',$3,\'synthetic-hash\',$4)', [batch, "UPGRADE-" + batch, "upgrade-" + batch, randomUUID()]);
     await db.query('INSERT INTO "CommerceGiftCard" (id,"batchId","serialNo","cardNo","secretHash",status,"productId","allowedSkuIds","updatedAt") VALUES ($1,$2,$3,\'80100611\',\'synthetic-private-hash\',\'REDEEMED\',$4,ARRAY[$5::uuid],NOW())', [card, batch, "UPGRADE-" + card, product, sku]);
@@ -175,16 +176,30 @@ try {
     assert.equal(defaults.length, 5);
     assert.ok(defaults.every(row => row.column_default === 'false'), "New features and bilateral grants must default closed");
   }
-  if (giftQueryUpgrade) {
+  if (giftQueryUpgrade || giftErpUpgrade) {
     for (const table of ["GiftQueryAccount", "GiftQuerySession", "GiftQueryLog"]) {
       assert.equal((await db.query(`SELECT count(*)::int AS count FROM ${quote(table)}`)).rows[0].count, 0, `New table ${table} must be empty`);
     }
   }
+  if (giftErpUpgrade) {
+    const card = (await db.query('SELECT id FROM "CommerceGiftCard" LIMIT 1')).rows[0];
+    await db.query("BEGIN");
+    await db.query('UPDATE "CommerceGiftCard" SET status=\'FROZEN\' WHERE id=$1', [card.id]);
+    assert.equal((await db.query('SELECT status FROM "CommerceGiftCard" WHERE id=$1', [card.id])).rows[0].status, "FROZEN");
+    await db.query("ROLLBACK");
+    await db.query("BEGIN");
+    let rejected = false;
+    try { await db.query('UPDATE "CommerceGiftCard" SET status=\'UNRECOGNIZED\' WHERE id=$1', [card.id]); }
+    catch (error) { rejected = error.code === "23514"; }
+    await db.query("ROLLBACK");
+    assert.ok(rejected, "Unknown card states must still be rejected");
+    assert.deepEqual(await snapshot(columns), before, "Rehearsal must preserve original card/order/redemption rows");
+  }
   console.log(
     JSON.stringify({
-      scope: giftQueryUpgrade ? "isolated-local-gift-query-upgrade" : sayHeathUpgrade ? "isolated-local-sayheath-cn-upgrade" : "isolated-local-gift-upgrade",
+      scope: giftErpUpgrade ? "isolated-local-gift-erp-freeze-upgrade" : giftQueryUpgrade ? "isolated-local-gift-query-upgrade" : sayHeathUpgrade ? "isolated-local-sayheath-cn-upgrade" : "isolated-local-gift-upgrade",
       existingTablesCompared: Object.keys(columns).length,
-      existingSyntheticRows: giftQueryUpgrade ? 9 : 6,
+      existingSyntheticRows: giftQueryUpgrade || giftErpUpgrade ? 9 : 6,
       oldOrderAndPaymentUnchanged: true,
       allConstraintsValidated: true,
       migrationCommandElapsedMs: elapsedMs,
