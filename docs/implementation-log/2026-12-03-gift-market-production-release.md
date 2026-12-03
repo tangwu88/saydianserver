@@ -17,3 +17,7 @@
 本轮串行检查：pnpm api:docs:check（687接口）、pnpm tools:test（60部署/工具+62H5流程+38契约）、pnpm typecheck、pnpm test、pnpm build及git diff --check均通过。contracts151、domain33、API1770、Worker194、后台361、下载47等；本地API136/Worker9实库用例跳过，仍待CI执行。Python只读诊断3项通过。首轮部署脚本测试因Windows缺少jq/Bash路径失败，使用既有artifacts/toolchain/jq.exe及进程级Git Bash PATH后通过；未改部署源码或机器配置。Prettier首轮无法解析模板内类型断言，移到script状态标签映射后格式化通过。
 
 Edge1440/390合成浏览器验收：售后设置保存确认与回读、日志、独立作废记录与卡号查询、非超管页签隐藏、无页面异常；截图/脚本仅在ignored artifacts。未写入真实卡片、未启用监听。发布前fetch确认origin/main仍0b8ae18de9d1807bcc492bcf90fb5dc9280f4ea5。待PR实库CI及镜像验收后合并中国站发布。
+
+PR77首轮CI 47094624771在隔离gift实库检查失败：两项新增用例发现pg_advisory_xact_lock返回void，Prisma$queryRaw不能反序列化。线上尚未切换。三个新增锁（case/config/cursor）改用仓库现有SELECT 1 FROM锁函数形式，返回整数且保留事务级锁语义；补实库配置锁保存审计及作废记录JSON筛选验收，未跳过或放宽失败断言。集成安卓下载8种桌面/手机路由布局、链接顺序及安装按钮位置浏览器验收通过。
+
+锁修正后再次串行api:docs:check、tools:test（60+62+38）、typecheck、test、build全部成功；API1770通过/137实库跳过，新实库断言须CI运行。git diff --check通过，前次模板/工具环境失败已修正。准备再次提交PR77。

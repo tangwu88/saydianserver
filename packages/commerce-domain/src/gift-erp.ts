@@ -33,7 +33,7 @@ export async function applyGiftErpCase(
   },
 ) {
   const eventKey = "commerce_gift_erp_case_" + input.caseKey;
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${eventKey}, 0))`;
+  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${eventKey}, 0))`;
   const old = (await tx.appSetting.findUnique({ where: { key: eventKey } }))
     ?.value as unknown as
     { version: string; phase: Phase; cardNos: string[] } | undefined;

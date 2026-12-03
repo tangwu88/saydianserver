@@ -15,6 +15,7 @@ import { BillingService } from "../billing/billing.service";
 import { CommerceStoreService } from "../commerce/commerce-store.service";
 import { financialSnapshot, applyGiftErpCase } from "@saydian/commerce-domain";
 import { GiftService } from "./gift.service";
+import { GiftErpController } from "./gift-erp.controller";
 
 describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
   "gift cards PostgreSQL transaction acceptance",
@@ -217,6 +218,9 @@ describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
       expect(await prisma.auditLog.count({ where: { entityId: a.card.id, action: "GIFT_ERP_HOLD" } })).toBe(1);
       const voidLog=await prisma.auditLog.findFirstOrThrow({where:{entityId:a.card.id,action:"GIFT_ERP_VOID"}});
       expect(voidLog.afterJson).toMatchObject({cardNo:a.card.cardNo,status:"VOID",reason:"聚水潭售后确认收货，自动作废兑换卡"});
+      const records = await new GiftErpController(prisma as any).voidRecords({q:a.card.cardNo,source:"ERP"});
+      expect(records.total).toBe(1);
+      expect(records.items[0]).toMatchObject({cardNo:a.card.cardNo,source:"ERP",operatorName:"系统自动",reason:"聚水潭售后确认收货，自动作废兑换卡"});
     });
     it("atomically retains a second hold and rolls back missing-card batches", async () => {
       const a = await ready(), first = randomUUID(), second = randomUUID();
@@ -228,6 +232,13 @@ describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
       expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("ACTIVE");
       await expect(apply(randomUUID(), "HOLD", "5", [a.card.cardNo, "89999999"])).rejects.toThrow();
       expect((await prisma.commerceGiftCard.findUniqueOrThrow({ where: { id: a.card.id } })).status).toBe("ACTIVE");
+    });
+    it("persists ERP settings under a PostgreSQL advisory lock and audits configuration", async () => {
+      const controller = new GiftErpController(prisma as any);
+      const previous = await controller.status();
+      const value = await controller.configure({id:adminId},{enabled:false,shopIds:[3],startAt:"2026-12-03T00:00:00Z",expectedUpdatedAt:previous.updatedAt});
+      expect(value.config).toMatchObject({enabled:false,shopIds:[3]});
+      expect(await prisma.auditLog.count({where:{actorId:adminId,action:"GIFT_ERP_CONFIG"}})).toBe(1);
     });
     it("exports once, stores only salted hashes and preserves 8+2+5 numbering across batches", async () => {
       const a = await issue(2),

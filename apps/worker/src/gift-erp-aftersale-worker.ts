@@ -203,7 +203,7 @@ export class GiftErpAfterSaleWorker {
     if (!secrets.appKey || !secrets.appSecret || !secrets.accessToken) return;
     const owner = randomUUID();
     let cursor = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${giftErpCursorKey}, 0))`;
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${giftErpCursorKey}, 0))`;
       const old = giftErpObject(
         (await tx.appSetting.findUnique({ where: { key: giftErpCursorKey } }))
           ?.value,

@@ -71,7 +71,7 @@ export class GiftErpController {
     )
       throw new BadRequestException("不支持的配置字段");
     await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${giftErpConfigKey}, 0))`;
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${giftErpConfigKey}, 0))`;
       const old = await tx.appSetting.findUnique({
         where: { key: giftErpConfigKey },
       });
