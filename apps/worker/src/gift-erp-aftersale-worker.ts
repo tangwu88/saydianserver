@@ -36,6 +36,7 @@ const dateCst = (date: Date) =>
 export async function matchGiftErpCards(
   sale: Row,
   call: Call,
+  onCardMatched: (cardNo: string) => void = () => {},
 ): Promise<string[]> {
   const items = list(sale.items);
   if (
@@ -165,6 +166,7 @@ export async function matchGiftErpCards(
       throw new Error("唯一码与原订单出库关系未核实");
     const cardNo = giftErpCardNo(hit.remark);
     if (!cardNo) throw new Error("唯一码备注不是完整兑换卡号");
+    onCardMatched(cardNo);
     cardNos.push(cardNo);
   }
   if (new Set(cardNos).size !== cardNos.length)
@@ -473,6 +475,14 @@ export class GiftErpAfterSaleWorker {
     );
     if (prior.version && BigInt(prior.version) >= BigInt(version)) return;
     const phase = giftErpPhase(row);
+    const candidates = new Set<string>(
+      Array.isArray(prior.cardNos)
+        ? prior.cardNos.filter((n: unknown) => giftErpCardNo(n))
+        : [],
+    );
+    const rememberCard = (cardNo: string) => {
+      candidates.add(cardNo);
+    };
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify({
@@ -484,8 +494,16 @@ export class GiftErpAfterSaleWorker {
       )
       .digest("hex");
     try {
-      if (phase === "REVIEW")
+      if (phase === "REVIEW") {
+        if (!candidates.size) {
+          try {
+            await matchGiftErpCards(row, call, rememberCard);
+          } catch {
+            /* Only establish a link; never mutate an unknown-status case. */
+          }
+        }
         throw new Error("售后类型或状态需要人工核对，不自动解冻");
+      }
       if (prior.phase === "VOID" && phase !== "VOID")
         throw new Error("已作废卡的售后状态又有变化，需人工核对，不自动恢复");
       if (prior.fingerprint && prior.fingerprint !== fingerprint)
@@ -494,7 +512,7 @@ export class GiftErpAfterSaleWorker {
         ? prior.cardNos
         : phase === "RELEASE"
           ? []
-          : await matchGiftErpCards(row, call);
+          : await matchGiftErpCards(row, call, rememberCard);
       if (!cardNos.length && phase === "RELEASE") {
         await this.prisma.appSetting.deleteMany({ where: { key: reviewKey } });
         return;
@@ -542,6 +560,14 @@ export class GiftErpAfterSaleWorker {
     } catch (error) {
       const message = error instanceof Error ? error.message : "匹配失败";
       await heartbeat();
+      const linkedCards = candidates.size
+        ? await this.prisma.commerceGiftCard.findMany({
+            where: { cardNo: { in: [...candidates] } },
+            select: { cardNo: true },
+            take: 20,
+          })
+        : [];
+      const cardNos = linkedCards.map((card) => card.cardNo).sort();
       await this.prisma.$transaction(async (tx) => {
         const old = giftErpObject(
           (await tx.appSetting.findUnique({ where: { key: reviewKey } }))
@@ -553,13 +579,22 @@ export class GiftErpAfterSaleWorker {
           version,
           message,
           archive,
+          giftRelated: cardNos.length > 0,
+          cardNos,
+          orderId: String(row.o_id),
+          orderNo: String(row.so_id || ""),
         };
         await tx.appSetting.upsert({
           where: { key: reviewKey },
           create: { key: reviewKey, public: false, value },
           update: { value },
         });
-        if (old.version !== version || old.message !== message)
+        if (
+          old.version !== version ||
+          old.message !== message ||
+          old.giftRelated !== value.giftRelated ||
+          JSON.stringify(old.cardNos) !== JSON.stringify(cardNos)
+        )
           await tx.auditLog.create({
             data: {
               actorType: "SYSTEM",

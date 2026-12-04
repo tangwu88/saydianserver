@@ -240,6 +240,19 @@ describe.runIf(process.env.RUN_GIFT_DATABASE_TESTS === "1")(
       expect(value.config).toMatchObject({enabled:false,shopIds:[3]});
       expect(await prisma.auditLog.count({where:{actorId:adminId,action:"GIFT_ERP_CONFIG"}})).toBe(1);
     });
+    it("shows only gift-linked review rows and counts them consistently on PostgreSQL",async()=>{
+      const controller=new GiftErpController(prisma as any), before=await controller.logs({}), state=await controller.status();
+      const linked=randomUUID(),ordinary=randomUUID(),legacy=randomUUID();
+      for(const [id,value] of [[linked,{giftRelated:true,cardNos:['80100611']}],[ordinary,{giftRelated:false,cardNos:[]}],[legacy,{message:'unverified legacy'}]] as const) {
+        await prisma.appSetting.create({data:{key:'commerce_gift_erp_review_'+id,public:false,value}});
+        await prisma.auditLog.create({data:{actorType:'SYSTEM',actorId:'synthetic',action:'GIFT_ERP_REVIEW',entityType:'ERP_AFTER_SALE',entityId:id,afterJson:value}});
+      }
+      const logs=await controller.logs({}), after=await controller.status();
+      expect(logs.total).toBe(before.total+1);
+      expect(logs.items.some(x=>x.entityId===linked)).toBe(true);
+      expect(logs.items.some(x=>x.entityId===ordinary||x.entityId===legacy)).toBe(false);
+      expect(after.pendingReview).toBe(state.pendingReview+1);
+    });
     it("exports once, stores only salted hashes and preserves 8+2+5 numbering across batches", async () => {
       const a = await issue(2),
         b = await issue();

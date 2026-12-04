@@ -40,6 +40,33 @@ function fixture(patch: Record<string, unknown> = {}) {
 }
 afterEach(() => vi.unstubAllEnvs());
 describe("ERP serial and original shipment match", () => {
+  it("retains a proven card link when a different returned serial has a non-card remark", async () => {
+    const h = fixture(),
+      found: string[] = [];
+    h.ship.items[0]!.qty = 2;
+    h.ship.sns.push({ sku_id: "SKU", sn: "OTHER" });
+    const mixed = { ...sale, items: [{ ...sale.items[0]!, qty: 2 }] };
+    await expect(
+      matchGiftErpCards(
+        mixed,
+        async (path, biz) =>
+          path.includes("skusn")
+            ? [
+                {
+                  ...h.hit,
+                  sku_sn: biz.sku_sns[0],
+                  remark:
+                    biz.sku_sns[0] === "OTHER"
+                      ? "MAC:00:11:22:33:44:55"
+                      : "80100611",
+                },
+              ]
+            : h.call(path, biz),
+        (n) => found.push(n),
+      ),
+    ).rejects.toThrow("唯一码备注不是完整兑换卡号");
+    expect(found).toEqual(["80100611"]);
+  });
   it("reads only a verified serial's remark", async () => {
     const h = fixture();
     expect(await matchGiftErpCards(sale, h.call)).toEqual(["80100611"]);
@@ -211,6 +238,9 @@ function integrationFixture() {
     },
     integrationSecret: { findUnique: vi.fn(async () => null) },
     commerceGiftCard: {
+      findMany: vi.fn(async ({ where }: any) =>
+        where.cardNo.in.includes(card.cardNo) ? [{ cardNo: card.cardNo }] : [],
+      ),
       findUnique: vi.fn(async ({ where }: any) =>
         where.cardNo === card.cardNo ? { ...card } : null,
       ),
@@ -284,6 +314,59 @@ function integrationFixture() {
   };
 }
 describe("durable ERP polling and gift actions", () => {
+  it("does not mark ordinary products or unknown printed numbers as gift-related", async () => {
+    for (const remark of ["MAC:80:10:06:11:22:33", "80100999"]) {
+      const h = integrationFixture();
+      h.hit.remark = remark;
+      await h.run();
+      expect(h.card().status).toBe("ACTIVE");
+      expect(
+        h.settings().get("commerce_gift_erp_review_3_1").value,
+      ).toMatchObject({ giftRelated: false, cardNos: [] });
+      expect(
+        h.audits().find((x) => x.action === "GIFT_ERP_REVIEW").afterJson
+          .giftRelated,
+      ).toBe(false);
+    }
+  });
+  it("keeps an existing card's failed action visible and includes its order and card number", async () => {
+    const h = integrationFixture();
+    h.card().status = "VOID";
+    await h.run();
+    expect(
+      h.settings().get("commerce_gift_erp_review_3_1").value,
+    ).toMatchObject({
+      giftRelated: true,
+      cardNos: ["80100611"],
+      orderNo: "SYNTHETIC-ORDER",
+      orderId: "2",
+    });
+    expect(h.card().status).toBe("VOID");
+  });
+  it("keeps prior frozen-card conflicts visible without unfreezing or re-matching", async () => {
+    const h = integrationFixture();
+    await h.run();
+    h.data.ts = "2";
+    h.data.items = [{ sku_id: "SKU", qty: 2, outer_oi_id: "line" }];
+    await h.run();
+    expect(
+      h.settings().get("commerce_gift_erp_review_3_1").value,
+    ).toMatchObject({ giftRelated: true, cardNos: ["80100611"] });
+    expect(h.card().status).toBe("FROZEN");
+  });
+  it("can prove a gift association for an unknown status while retaining manual review", async () => {
+    const h = integrationFixture();
+    Object.assign(h.data, {
+      status: "Unknown",
+      shop_status: "UNKNOWN",
+      good_status: "UNKNOWN",
+    });
+    await h.run();
+    expect(
+      h.settings().get("commerce_gift_erp_review_3_1").value,
+    ).toMatchObject({ giftRelated: true, cardNos: ["80100611"] });
+    expect(h.card().status).toBe("ACTIVE");
+  });
   it("accepts an explicitly empty offline result but refuses unknown malformed lists", async () => {
     const h = integrationFixture();
     Object.assign(h.settings().get(giftErpConfigKey).value, {

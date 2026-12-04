@@ -28646,7 +28646,7 @@
       "source": "apps/api/src/gifts/gift-erp.controller.ts",
       "summary": "查看聚水潭售后兑换卡联动状态",
       "request": "无；仅超级管理员",
-      "response": "私有监听配置、更新时间、待核对数、最近检查及脱敏错误；无密钥",
+      "response": "私有监听配置、更新时间、已核实关联本平台兑换卡的待核对数、最近检查及脱敏错误；无密钥",
       "dependency": "主库礼品兑换；默认关闭，保持维护状态",
       "successStatus": 200,
       "contract": {
@@ -28714,7 +28714,7 @@
       "source": "apps/api/src/gifts/gift-erp.controller.ts",
       "summary": "查看售后冻结和作废日志",
       "request": "page；仅超级管理员",
-      "response": "分页20条；动作、卡号、ERP售后及订单标识、前后状态、核对原因，不含ERP原始客户信息",
+      "response": "分页20条；仅展示已核实关联本平台兑换卡的冻结/解除/作废及待核对记录，另含配置日志；普通商品和未核实关联记录不计入列表/总数；动作、卡号、ERP售后及订单标识、前后状态、核对原因，不含ERP原始客户信息",
       "dependency": "主库AuditLog；no-store",
       "successStatus": 200,
       "contract": {

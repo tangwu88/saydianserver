@@ -91,11 +91,14 @@ onMounted(load);
   <section aria-label="聚水潭售后联动" v-loading="busy">
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
     <el-alert
-      title="售后申请先冻结，售后确认收货即作废，不等待平台退款成功。尚未收货且撤销或拒绝时解除本单冻结；卡号或唯一码关系不明确则进入人工核对。"
+      title="售后申请先冻结，售后确认收货即作废，不等待平台退款成功。尚未收货且撤销或拒绝时解除本单冻结；已确认关联兑换卡但处理异常的记录进入人工核对。"
       type="info"
       :closable="false"
       show-icon
     />
+    <p class="muted">
+      仅展示已核实关联本平台兑换卡的售后及配置日志，其他商品不计入列表和待人工核对数量。
+    </p>
     <el-form label-position="top" class="erp-form">
       <el-form-item label="自动监听聚水潭售后"
         ><el-switch v-model="enabled"
@@ -137,7 +140,7 @@ onMounted(load);
       type="warning"
       :closable="false"
     />
-    <h3>处理日志</h3>
+    <h3>兑换卡关联售后日志</h3>
     <el-table :data="logs" empty-text="暂无处理记录" style="width: 100%">
       <el-table-column label="时间" width="180"
         ><template #default="{ row }">{{
@@ -151,7 +154,7 @@ onMounted(load);
       >
       <el-table-column label="卡号" width="130"
         ><template #default="{ row }">{{
-          row.afterJson?.cardNo || "—"
+          row.afterJson?.cardNos?.join("、") || row.afterJson?.cardNo || "—"
         }}</template></el-table-column
       >
       <el-table-column label="售后单" width="150"
