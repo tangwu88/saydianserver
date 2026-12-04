@@ -17,3 +17,13 @@
 本地串行api:docs:check(687接口)、tools:test(60+62+38)、typecheck、test、build和git diff --check全部通过。contracts152、Worker198、API1771、后台361等；API137/Worker9依赖实库仍本地跳过，由CI执行既有隔离gift实库与升级门禁。专项Worker22/API7项通过。Edge1440/390合成后台验证全部范围单选、启用确认、保存allShops=true/空指定列表与回读、日志/作废记录和角色边界通过，未写真实卡。
 
 因前次GHCR常规拉取曾达到60分钟上限，此次计划使用同一已验收CI的原始镜像导出/HTTPS导入，再手动调用CN offline_images发布；合并提交使用两个既有地域跳过标记跳过自动地域切换，不修改仓库自动发布变量、原始镜像、网关或部署脚本，US不部署。原配置与生产维护开关保留。尚未启用监听。
+
+## 最终验收
+
+PR78 CI 47265116509成功，主线合并d29a168126dd675765b52444806d2ad63afa7bd1；主线CI 47268546995 verify成功，两个自动地域部署因明确标记跳过。Export runtime images 47270409349成功，原始artifact15810033501（373081310字节）；HTTPS校验导入47270829824成功。Deploy production 47275173020成功，预检pending=[]，无新迁移，原始镜像及备份就绪；部署脚本确认既有业务开关保留，US未切换。
+
+线上/health/ready和/global/health/ready均ready并回读目标完整SHA。admin资源index-BPq1p-fO.js已包含allShops配置与作废记录接口。通过用户私下登录的操作会话，在现有Worker环境中读取相同加密集成凭据，重新只读发现51个已启用店铺；不再把51个编号塞入20个指定列表，事务锁及乐观时间戳核对后保存enabled=true、allShops=true、shopIds=[]，startAt=2026-12-04T05:40:57.887Z（北京时间13:40:57），并同事务新增SYSTEM/GIFT_ERP_CONFIG授权说明审计。没有更改维护、Worker、供应商配置或旧数据。
+
+正式启用后回读：Worker允许执行、写维护未开启、目标revision正确，turn=5且all_false/all_true/offline_false/offline_true四个持久游标均已产生，lastError为空。首次核验4条待人工核对，均因「唯一码备注不是完整兑换卡号」；实际审计为配置1条/人工核对5条，未将这些不明卡号记录猜测冻结或作废。不是拿生产卡做测试，后续实际售后按授权配置持续监听。真实订单/卡号/SN和原始业务数据未纳入本日志；仅聚合运行收据、受限操作器及CI原始日志留在ignored artifacts。SSH在发布等待期间断开，用户再次私下登录后完成启用；最终操作会话已发送stop正常退出，不存密码/令牌。
+
+此最终记录为已上线同源码的文档补充提交，不改变生产代码或触发新部署；所有根级检查在同一业务源码上已成功，不重复运行无关测试。
