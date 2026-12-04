@@ -11,6 +11,7 @@ import { Close, FirstAidKit, TrendCharts } from "@element-plus/icons-vue";
 import {
   CARDIOVASCULAR_QUESTIONS,
   FRAMINGHAM_BMI,
+  FRAMINGHAM_30Y_BMI,
   type CardiovascularAnswers,
   type CardiovascularPressure,
   type CardiovascularProfile,
@@ -49,6 +50,7 @@ const view = ref<CardiovascularView | null>(null);
 const period = ref(props.days);
 const pressureKey = ref("");
 const resting = ref(false);
+const cancerHistory = ref<boolean | undefined>();
 const loading = ref(false);
 const saving = ref(false);
 const generating = ref(false);
@@ -70,6 +72,7 @@ const query = computed<CardiovascularQuery>(() => ({
   days: period.value,
   ...(pressureKey.value ? { pressureKey: pressureKey.value } : {}),
   ...(resting.value ? { restingConfirmed: true } : {}),
+  ...(cancerHistory.value !== undefined ? { cancerHistory: cancerHistory.value } : {}),
 }));
 const risk = computed(() => view.value?.risk);
 const report = computed(() => view.value?.report);
@@ -130,7 +133,8 @@ const answerLabel = (value: boolean | null) =>
   value === null ? "不清楚" : value ? "是" : "否";
 const issueLabel = (issue: CardiovascularRisk["issues"][number]) =>
   ({
-    age_not_supported: "适用年龄为 30–74 岁。",
+    age_not_supported: "20–29 岁适用30年模型，30–74 岁适用10年模型。",
+    cancer_history: cancerHistory.value === true ? "已记录癌症病史，此模型不适用。" : "请确认本次长期风险评估适用条件。",
     sex: "请完善会员性别资料。",
     height: "请补充身高以计算 BMI。",
     weight: "请补充体重以计算 BMI。",
@@ -356,6 +360,7 @@ watch(query, () => {
   error.value = "";
   void loadView(true);
 });
+watch(() => props.memberId, () => { cancerHistory.value = undefined; });
 watch(
   () => props.refreshKey,
   () => {
@@ -433,7 +438,7 @@ onBeforeUnmount(() => {
         >
           <div class="cardio-heading">
             <h3 id="cardiovascular-risk-title">心血管风险评估</h3>
-            <span>{{ FRAMINGHAM_BMI.label }}</span>
+            <span>{{ risk.horizonYears === 30 ? FRAMINGHAM_30Y_BMI.label : FRAMINGHAM_BMI.label }}</span>
           </div>
           <div class="risk-cards">
             <article>
@@ -442,16 +447,16 @@ onBeforeUnmount(() => {
                 risk.actualAge === null ? "—" : risk.actualAge + " 岁"
               }}</strong>
             </article>
-            <article class="risk-age">
+            <article v-if="risk.horizonYears !== 30" class="risk-age">
               <span>估算风险年龄</span><strong>{{ riskAge(risk) }}</strong>
             </article>
             <article>
-              <span>10 年首次心血管事件风险</span
-              ><strong>{{ percent(risk.risk10yPercent) }}</strong>
+              <span>{{ risk.horizonYears === 30 ? '30 年长期首次心血管事件风险' : '10 年首次心血管事件风险' }}</span
+              ><strong>{{ percent(risk.horizonYears === 30 ? risk.risk30yPercent ?? null : risk.risk10yPercent) }}</strong>
             </article>
           </div>
           <p v-if="risk.status === 'READY'" class="cardio-note">
-            风险年龄对应同性别参考人群中的同等预测风险。评估日
+            {{ risk.horizonYears === 30 ? '长期风险估算，不估算心血管年龄。评估日' : '风险年龄对应同性别参考人群中的同等预测风险。评估日' }}
             {{ risk.evaluatedOn }}。
           </p>
           <div v-else class="cardio-callout">
@@ -485,6 +490,15 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </div>
+          <label v-if="risk.horizonYears === 30" class="pressure-toolbar">
+            本次适用条件：目前是否已被确诊癌症？
+            <select v-model="cancerHistory">
+              <option :value="undefined">不清楚／尚未确认</option>
+              <option :value="false">否</option>
+              <option :value="true">是</option>
+            </select>
+            <small>本模型适用于无心血管疾病或癌症人群，仅用于本次评估。</small>
+          </label>
           <div class="pressure-toolbar">
             <label>
               采用的血压
@@ -555,7 +569,7 @@ onBeforeUnmount(() => {
               以出生日期、性别、BMI、静息收缩压和风险资料计算。原研究采用坐姿上臂袖带测量。模型基于美国人群，尚未针对赛电中国会员校准，结果供健康管理参考。
             </p>
             <a
-              :href="FRAMINGHAM_BMI.source"
+              :href="risk.horizonYears === 30 ? FRAMINGHAM_30Y_BMI.source : FRAMINGHAM_BMI.source"
               target="_blank"
               rel="noopener noreferrer"
               >Framingham 官方公式</a
@@ -664,8 +678,8 @@ onBeforeUnmount(() => {
             <details class="cardio-details">
               <summary>报告依据与局限</summary>
               <p v-if="report.risk.status === 'READY'">
-                当时的估算风险年龄 {{ riskAge(report.risk) }} · 10 年风险
-                {{ percent(report.risk.risk10yPercent) }}。
+                <template v-if="report.risk.horizonYears === 30">当时的30年长期风险 {{ percent(report.risk.risk30yPercent ?? null) }}。</template>
+                <template v-else>当时的估算风险年龄 {{ riskAge(report.risk) }} · 10 年风险 {{ percent(report.risk.risk10yPercent) }}。</template>
               </p>
               <p v-if="report.risk.pressure">
                 当时的血压 {{ pressureValue(report.risk.pressure) }} ·

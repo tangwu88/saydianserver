@@ -671,12 +671,12 @@ for (const controller of ["AdminHealthScreenController", "PartnerHealthScreenCon
     "CardiovascularProfile；并发修改返回409", dependency + "；仅会员本人和超级管理员可修改",
   );
   notes[controller + ".cardiovascularRiskAge"] = entry(
-    "获取 Framingham 心血管风险年龄", "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true",
+    "获取 Framingham 心血管风险评估", "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true；20～29岁须明确cancerHistory=false后计算30年风险，未知不估算",
     "CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store",
     dependency + "；确定性计算，不调用模型",
   );
   notes[controller + ".generateCardiovascular"] = entry(
-    "生成或复用 AI 心血管报告", "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?}",
+    "生成或复用 AI 心血管报告", "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?,cancerHistory?}；年轻模型需与当前评估回答一致",
     "CardiovascularReport；同摘要复用，失败返还；no-store", dependency + "；当前健康 AI 授权和报告次数",
   );
   notes[controller + ".cardiovascularReport"] = entry(
@@ -694,6 +694,6 @@ for (const [name,summary] of Object.entries({status:"读取赛电APP独立心血
 
 for (const name of ["consent","saveConsent"]) notes["CnCardiovascularController."+name].dependency += "；查询说明及撤回不受功能/AI关闭阻断，新增授权仍受开关和停写限制";
 
-notes["SayRingCardiovascularShareController.share"] = entry("分享本人心血管报告", "中国站会员使用当前报告的 days、pressureKey、restingConfirmed、inputDigest、reportId，以及 token 和可选 note", "重新核对会员本人报告后创建七天快照，仅含已有风险年龄、十年风险及可公开的双语观察。重复请求复用同一份快照，报告变化返回409。", "复用 RingShare、好友回应和会员通知；无需迁移");
+notes["SayRingCardiovascularShareController.share"] = entry("分享本人心血管报告", "中国站会员使用当前报告的 days、pressureKey、restingConfirmed、cancerHistory、inputDigest、reportId，以及 token 和可选 note", "重新核对会员本人报告后创建七天快照，30～74岁含已有风险年龄与十年风险；20～29岁为明确标记的三十年风险，不含风险年龄。可含公开双语观察，不含血压或癌症回答。重复请求复用同一份快照，报告变化返回409。", "复用 RingShare、好友回应和会员通知；无需迁移");
 
 notes["CnCardiovascularController.share"] = entry("分享中文版本人心血管报告", "会员提交当前周期、已选静息血压标识、inputDigest、reportId、token和可选note", "按CN独立开关、本人报告和输入摘要复核，写入saydian-app-cn七天结果快照；不接受前端结果值。报告变化409，关闭404。", "复用RingShare/回应/通知，产品分区不混用，无迁移");

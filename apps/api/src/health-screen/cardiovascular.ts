@@ -108,13 +108,14 @@ export function parseCardiovascularProfile(input: unknown) {
 }
 
 export function cardiovascularSelection(input: unknown) {
-  const { pressureKey, restingConfirmed } = object(input);
+  const { pressureKey, restingConfirmed, cancerHistory } = object(input);
   if (
     (pressureKey !== undefined &&
       (typeof pressureKey !== "string" ||
         !selectionPattern.test(pressureKey))) ||
     (restingConfirmed !== undefined &&
-      ![true, false, "true", "false"].includes(restingConfirmed))
+      ![true, false, "true", "false"].includes(restingConfirmed)) ||
+    (cancerHistory !== undefined && ![true, false, 'true', 'false'].includes(cancerHistory))
   )
     throw new HealthScreenError(
       "invalid_pressure_selection",
@@ -122,6 +123,7 @@ export function cardiovascularSelection(input: unknown) {
       400,
     );
   return {
+    cancerHistory: cancerHistory === undefined ? null : cancerHistory === true || cancerHistory === 'true',
     pressureKey:
       typeof pressureKey === "string" ? pressureKey.toLowerCase() : undefined,
     restingConfirmed:
@@ -273,6 +275,7 @@ export async function cardiovascularAssessment(
     pressure,
     unavailableSelection: !!selection.pressureKey && !pressure,
     restingConfirmed: selection.restingConfirmed,
+    cancerHistory: selection.cancerHistory,
   });
   return {
     snapshot: {

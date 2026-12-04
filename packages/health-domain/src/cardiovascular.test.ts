@@ -5,6 +5,7 @@ import {
   groupPressureReadings,
   type PressureReading,
 } from "./cardiovascular";
+import { framingham30yPercent } from "./framingham-30y";
 
 const observedAt = "2026-11-30T01:00:00.000Z";
 const reading: PressureReading = {
@@ -99,7 +100,7 @@ describe("Framingham general CVD BMI model", () => {
       riskAge: null,
       risk10yPercent: null,
     });
-    for (const age of [29, 75])
+    for (const age of [19, 75, Number.NaN])
       expect(assessCardiovascularRisk({ ...input, age }).status).toBe(
         "NOT_APPLICABLE",
       );
@@ -115,6 +116,38 @@ describe("Framingham general CVD BMI model", () => {
         pressure: { ...input.pressure, source: "cuff_watch" },
       }).issues,
     ).toEqual(["resting_confirmation"]);
+  });
+});
+
+describe("Framingham 2009 30-year full CVD BMI model", () => {
+  it("matches the official workbook's cached example with competing mortality", () => {
+    expect(framingham30yPercent({ age: 50, male: true, systolic: 125, bmi: 22.5,
+      smoking: false, treated: false, diabetes: false })).toBeCloseTo(31.03755034277904, 10);
+  });
+  // Independently evaluated from the official XLS hazard/survival columns.
+  it.each([
+    [20, 'FEMALE', 1.8958208057405512], [20, 'MALE', 3.2284860587105717],
+    [25, 'FEMALE', 3.476695291666377], [25, 'MALE', 5.8751984277501865],
+    [29, 'FEMALE', 5.176343108660513], [29, 'MALE', 8.672006786426342],
+  ] as const)('age %s %s has a distinct labelled long-term result', (age, gender, percent) => {
+    const result = assessCardiovascularRisk({ ...input, age, gender, cancerHistory: false });
+    expect(result).toMatchObject({ status: 'READY', horizonYears: 30, risk10yPercent: null, riskAge: null });
+    expect(result.risk30yPercent).toBeCloseTo(percent, 9);
+  });
+  it("never treats unknown eligibility as no cancer and does not affect adult snapshots", () => {
+    for (const cancerHistory of [undefined, null]) {
+      expect(assessCardiovascularRisk({ ...input, age: 25, cancerHistory })).toMatchObject({
+        status: 'NEEDS_INPUT', issues: ['cancer_history'], risk30yPercent: null });
+    }
+    for (const extra of [{ cancerHistory: true }, { cancerHistory: false, answers: { ...answers, priorCvd: true } }]) {
+      expect(assessCardiovascularRisk({ ...input, age: 25, ...extra }).status).toBe('NOT_APPLICABLE');
+    }
+    expect(assessCardiovascularRisk({ ...input, cancerHistory: true })).toEqual(assessCardiovascularRisk(input));
+    expect(assessCardiovascularRisk({ ...input, age: 25, cancerHistory: false, heightCm: null }).status).toBe('NEEDS_INPUT');
+    const high = assessCardiovascularRisk({ ...input, age: 25, gender: 'MALE', cancerHistory: false,
+      weightKg: 32 * 1.8 ** 2, pressure: { ...input.pressure, systolic: 160 },
+      answers: { ...answers, smoking: true, treated: true, diabetes: true } });
+    expect(high.risk30yPercent).toBeCloseTo(60.076574751426435, 9);
   });
 });
 

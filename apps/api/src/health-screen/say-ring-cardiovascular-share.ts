@@ -35,11 +35,13 @@ export function cardiovascularShareCard(
   const series = new Map(records.map((entry) => [entry.key, entry.metric]));
   const evidence = (content ? [...content.summary, ...content.insights] : []).flatMap((entry) => entry.evidence);
   const insight = evidence.map((key) => publicObservations[series.get(key) ?? key]).find(Boolean) ?? null;
-  if (!age && !insight) return null;
+  const longRisk = risk.status === 'READY' && risk.horizonYears === 30 ? risk.risk30yPercent ?? null : null;
+  if (!age && !insight && longRisk === null) return null;
   return {
     date: risk.evaluatedOn,
     age: !age ? null : age.kind === "estimate" ? age.years : age.kind === "below_range" ? "<30" : ">74",
     risk10yPercent: age ? risk.risk10yPercent : null,
+    ...(longRisk === null ? {} : { risk30yPercent: longRisk }),
     insight,
   };
 }

@@ -362,6 +362,8 @@ const cardiacRisk = obj({
   }),
 });
 const { ruleVersion: _ruleVersion, ...cardiacReportProperties } = analysis.properties;
+cardiacRisk.properties.horizonYears = { enum: [10, 30] };
+cardiacRisk.properties.risk30yPercent = nullableNumber;
 const cardiacReport = obj({
   ...cardiacReportProperties,
   risk: cardiacRisk,
@@ -379,10 +381,11 @@ for (const controller of ["AdminHealthScreenController", "PartnerHealthScreenCon
     days: { schema: { enum: ["7", "30", "90"] }, required: false },
     pressureKey: { schema: text, required: false },
     restingConfirmed: { schema: { enum: ["true", "false"] }, required: false },
+    cancerHistory: { schema: { enum: ["true", "false"] }, required: false },
   };
   healthScreenFieldContracts[controller + ".cardiovascularRiskAge"] = riskRoute;
   healthScreenFieldContracts[controller + ".generateCardiovascular"] = record(obj({
-    days: { enum: [7, 30, 90] }, inputDigest: hash, requestKey: id, pressureKey: text, restingConfirmed: flag,
+    days: { enum: [7, 30, 90] }, inputDigest: hash, requestKey: id, pressureKey: text, restingConfirmed: flag, cancerHistory: flag,
   }, ["days", "inputDigest", "requestKey"]), cardiacReport);
   healthScreenFieldContracts[controller + ".cardiovascularReport"] = record(null, cardiacReport);
 }

@@ -121,6 +121,7 @@ export function cardiovascularProviderFacts(
             actualAge: risk.actualAge,
             estimatedRiskAge: risk.riskAge,
             risk10yPercent: risk.risk10yPercent,
+            ...(risk.horizonYears === 30 ? { horizonYears: 30, risk30yPercent: risk.risk30yPercent } : {}),
             bmi: risk.bmi,
             ...(answers
               ? {

@@ -652,7 +652,7 @@ export class HealthScreenService {
   }
   async cardiovascularRiskAge(
     memberId: string,
-    input: { days?: string; pressureKey?: string; restingConfirmed?: string },
+    input: { days?: string; pressureKey?: string; restingConfirmed?: string; cancerHistory?: string },
     actor: ScreenActor,
     requestId?: string,
     sourceProduct?: string,

@@ -52,6 +52,7 @@ export class RingExperienceService {
     const fields = [
       ...(card.age === null ? [] : [{ key: "heartAge", value: card.age }]),
       ...(card.risk10yPercent === null ? [] : [{ key: "risk10yPercent", value: card.risk10yPercent }]),
+      ...(card.risk30yPercent == null ? [] : [{ key: 'risk30yPercent', value: card.risk30yPercent }]),
       ...(card.insight === null ? [] : [{ key: "cardioInsight", value: card.insight }]),
     ];
     return this.storeShare(ownerId, key, { kind: "cardiovascular", date: card.date, note, fields }, product);

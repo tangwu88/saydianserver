@@ -33,6 +33,13 @@ export const FRAMINGHAM_BMI = {
   maxAge: 74,
 } as const;
 
+export const FRAMINGHAM_30Y_BMI = {
+  id: 'framingham-general-cvd-bmi-2009-30y-v1',
+  label: 'Framingham 2009 · BMI · 30年',
+  source: 'https://www.framinghamheartstudy.org/fhs-for-researchers/fhs-risk-functions/cardiovascular-disease-30-year-risk/',
+  minAge: 20, maxAge: 59,
+} as const;
+
 export interface CardiovascularPressure {
   key: string;
   source: "reference" | "cuff_watch";
@@ -43,7 +50,9 @@ export interface CardiovascularPressure {
   readings: { observedAt: string; systolic: number; diastolic: number }[];
 }
 export interface CardiovascularRisk {
-  model: typeof FRAMINGHAM_BMI.id;
+  model: typeof FRAMINGHAM_BMI.id | typeof FRAMINGHAM_30Y_BMI.id;
+  horizonYears?: 10 | 30;
+  risk30yPercent?: number | null;
   evaluatedOn: string;
   status: "READY" | "NEEDS_INPUT" | "NOT_APPLICABLE";
   issues: (
@@ -55,6 +64,7 @@ export interface CardiovascularRisk {
     | "blood_pressure"
     | "pressure_unavailable"
     | "resting_confirmation"
+    | "cancer_history"
   )[];
   actualAge: number | null;
   sex: "MALE" | "FEMALE" | null;
@@ -83,6 +93,7 @@ export interface CardiovascularShareCard {
   date: string;
   age: number | "<30" | ">74" | null;
   risk10yPercent: number | null;
+  risk30yPercent?: number | null;
   insight: { zh: string; en: string } | null;
 }
 export interface CardiovascularView {
@@ -102,6 +113,7 @@ export interface CardiovascularView {
 }
 export interface CardiovascularQuery {
   days: HealthScreenDays;
+  cancerHistory?: boolean;
   pressureKey?: string;
   restingConfirmed?: boolean;
 }

@@ -25,6 +25,7 @@ export const shareFieldNames = {
   bloodGlucose: ['血糖','Blood glucose','mmol/L'],
   heartAge: ['估算心血管年龄','Estimated heart age','years'],
   risk10yPercent: ['未来 10 年首次心血管事件风险','10-year risk of a first cardiovascular event','%'],
+  risk30yPercent: ['未来 30 年首次心血管事件风险','30-year risk of a first cardiovascular event','%'],
   cardioInsight: ['AI 解读摘选','AI insight',''],
 } as const;
 
@@ -33,7 +34,7 @@ export const shareFieldPriority = {
   health: ['systolic','diastolic','heartRate','oxygen','hrv','temperatureC','steps','distanceKm','bloodGlucose','stress','pulse'],
   workout: ['sportMinutes','distanceKm','steps','heartRate','sportName'],
   week: ['sleepAverageMinutes','sleepMinutes','sportMinutes','steps','distanceKm'],
-  cardiovascular: ['heartAge', 'risk10yPercent'],
+  cardiovascular: ['heartAge', 'risk10yPercent', 'risk30yPercent'],
 } as const;
 
 export function shareProjectNames(source: unknown): readonly [string, string] {

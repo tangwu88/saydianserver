@@ -2390,8 +2390,8 @@ export const apiCatalog: ApiCatalog = {
       ],
       "envelope": "v2",
       "source": "apps/api/src/admin/admin-health-screen.controller.ts",
-      "summary": "获取 Framingham 心血管风险年龄",
-      "request": "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true",
+      "summary": "获取 Framingham 心血管风险评估",
+      "request": "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true；20～29岁须明确cancerHistory=false后计算30年风险，未知不估算",
       "response": "CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store",
       "dependency": "中国站心血管报告开关、当前大屏访问及归属权限、审计；确定性计算，不调用模型",
       "successStatus": 200,
@@ -2558,6 +2558,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },
@@ -2967,6 +2979,18 @@ export const apiCatalog: ApiCatalog = {
                               "type": "null"
                             }
                           ]
+                        },
+                        "horizonYears": {
+                          "enum": [
+                            10,
+                            30
+                          ]
+                        },
+                        "risk30yPercent": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -3169,6 +3193,15 @@ export const apiCatalog: ApiCatalog = {
               ]
             },
             "required": false
+          },
+          "cancerHistory": {
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false
           }
         }
       }
@@ -3199,7 +3232,7 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/admin/admin-health-screen.controller.ts",
       "summary": "生成或复用 AI 心血管报告",
-      "request": "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?}",
+      "request": "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?,cancerHistory?}；年轻模型需与当前评估回答一致",
       "response": "CardiovascularReport；同摘要复用，失败返还；no-store",
       "dependency": "中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数",
       "successStatus": 201,
@@ -3227,6 +3260,9 @@ export const apiCatalog: ApiCatalog = {
               "type": "string"
             },
             "restingConfirmed": {
+              "type": "boolean"
+            },
+            "cancerHistory": {
               "type": "boolean"
             }
           },
@@ -3558,6 +3594,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },
@@ -4045,6 +4093,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },
@@ -31195,7 +31255,7 @@ export const apiCatalog: ApiCatalog = {
         {
           "in": "query",
           "name": "*",
-          "type": "{ days?: string; pressureKey?: string; restingConfirmed?: string }",
+          "type": "{ days?: string; pressureKey?: string; restingConfirmed?: string; cancerHistory?: string }",
           "optional": false
         }
       ],
@@ -34009,14 +34069,14 @@ export const apiCatalog: ApiCatalog = {
         {
           "in": "query",
           "name": "*",
-          "type": "{ days?: string; pressureKey?: string; restingConfirmed?: string }",
+          "type": "{ days?: string; pressureKey?: string; restingConfirmed?: string; cancerHistory?: string }",
           "optional": false
         }
       ],
       "envelope": "v2",
       "source": "apps/api/src/health-screen/member-health-screen.controller.ts",
-      "summary": "获取 Framingham 心血管风险年龄",
-      "request": "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true",
+      "summary": "获取 Framingham 心血管风险评估",
+      "request": "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true；20～29岁须明确cancerHistory=false后计算30年风险，未知不估算",
       "response": "CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store",
       "dependency": "中国站心血管报告开关、当前大屏访问及归属权限、审计；确定性计算，不调用模型",
       "successStatus": 200,
@@ -34183,6 +34243,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },
@@ -34592,6 +34664,18 @@ export const apiCatalog: ApiCatalog = {
                               "type": "null"
                             }
                           ]
+                        },
+                        "horizonYears": {
+                          "enum": [
+                            10,
+                            30
+                          ]
+                        },
+                        "risk30yPercent": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -34794,6 +34878,15 @@ export const apiCatalog: ApiCatalog = {
               ]
             },
             "required": false
+          },
+          "cancerHistory": {
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false
           }
         }
       }
@@ -34815,7 +34908,7 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/health-screen/member-health-screen.controller.ts",
       "summary": "生成或复用 AI 心血管报告",
-      "request": "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?}",
+      "request": "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?,cancerHistory?}；年轻模型需与当前评估回答一致",
       "response": "CardiovascularReport；同摘要复用，失败返还；no-store",
       "dependency": "中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数",
       "successStatus": 201,
@@ -34843,6 +34936,9 @@ export const apiCatalog: ApiCatalog = {
               "type": "string"
             },
             "restingConfirmed": {
+              "type": "boolean"
+            },
+            "cancerHistory": {
               "type": "boolean"
             }
           },
@@ -35174,6 +35270,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },
@@ -35653,6 +35761,18 @@ export const apiCatalog: ApiCatalog = {
                       "type": "null"
                     }
                   ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -35843,8 +35963,8 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/health-screen/say-ring-cardiovascular-share.controller.ts",
       "summary": "分享本人心血管报告",
-      "request": "中国站会员使用当前报告的 days、pressureKey、restingConfirmed、inputDigest、reportId，以及 token 和可选 note",
-      "response": "重新核对会员本人报告后创建七天快照，仅含已有风险年龄、十年风险及可公开的双语观察。重复请求复用同一份快照，报告变化返回409。",
+      "request": "中国站会员使用当前报告的 days、pressureKey、restingConfirmed、cancerHistory、inputDigest、reportId，以及 token 和可选 note",
+      "response": "重新核对会员本人报告后创建七天快照，30～74岁含已有风险年龄与十年风险；20～29岁为明确标记的三十年风险，不含风险年龄。可含公开双语观察，不含血压或癌症回答。重复请求复用同一份快照，报告变化返回409。",
       "dependency": "复用 RingShare、好友回应和会员通知；无需迁移",
       "successStatus": 201,
       "contract": {
@@ -43004,8 +43124,8 @@ export const apiCatalog: ApiCatalog = {
       ],
       "envelope": "v2",
       "source": "apps/api/src/partners/partner-health-screen.controller.ts",
-      "summary": "获取 Framingham 心血管风险年龄",
-      "request": "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true",
+      "summary": "获取 Framingham 心血管风险评估",
+      "request": "days=7/30/90；pressureKey 可选；选用气泵手表时可传 restingConfirmed=true；20～29岁须明确cancerHistory=false后计算30年风险，未知不估算",
       "response": "CardiovascularView；风险、年龄区间、血压依据、缺项、报告状态、摘要与生成资格；no-store",
       "dependency": "中国站心血管报告开关、当前大屏访问及归属权限、审计；确定性计算，不调用模型",
       "successStatus": 200,
@@ -43172,6 +43292,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },
@@ -43581,6 +43713,18 @@ export const apiCatalog: ApiCatalog = {
                               "type": "null"
                             }
                           ]
+                        },
+                        "horizonYears": {
+                          "enum": [
+                            10,
+                            30
+                          ]
+                        },
+                        "risk30yPercent": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -43783,6 +43927,15 @@ export const apiCatalog: ApiCatalog = {
               ]
             },
             "required": false
+          },
+          "cancerHistory": {
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "required": false
           }
         }
       }
@@ -43810,7 +43963,7 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/partners/partner-health-screen.controller.ts",
       "summary": "生成或复用 AI 心血管报告",
-      "request": "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?}",
+      "request": "{days,inputDigest,requestKey,pressureKey?,restingConfirmed?,cancerHistory?}；年轻模型需与当前评估回答一致",
       "response": "CardiovascularReport；同摘要复用，失败返还；no-store",
       "dependency": "中国站心血管报告开关、当前大屏访问及归属权限、审计；当前健康 AI 授权和报告次数",
       "successStatus": 201,
@@ -43838,6 +43991,9 @@ export const apiCatalog: ApiCatalog = {
               "type": "string"
             },
             "restingConfirmed": {
+              "type": "boolean"
+            },
+            "cancerHistory": {
               "type": "boolean"
             }
           },
@@ -44169,6 +44325,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },
@@ -44653,6 +44821,18 @@ export const apiCatalog: ApiCatalog = {
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "horizonYears": {
+                  "enum": [
+                    10,
+                    30
+                  ]
+                },
+                "risk30yPercent": {
+                  "type": [
+                    "number",
+                    "null"
                   ]
                 }
               },

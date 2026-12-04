@@ -18,6 +18,16 @@ function fixture() {
   return {flags,db,screen,view,payload,call,ring};
 }
 describe("CN verified cardiovascular sharing",()=>{
+ it("shares server-selected thirty-year risk without inventing heart age",async()=>{
+  const h=fixture();h.view.shareCard={date:'2026-12-04',age:null,risk10yPercent:null,risk30yPercent:5.88,insight:null};
+  await h.call({...h.payload,cancerHistory:false,risk30yPercent:99});
+  expect(h.screen.cardiovascularRiskAge.mock.calls[0][1]).toMatchObject({cancerHistory:'false'});
+  expect(h.db.ringShare.upsert.mock.calls[0][0].create.snapshot.fields).toEqual([{key:'risk30yPercent',value:5.88}]);
+ });
+ it.each(['false',null,0])("rejects ambiguous young eligibility %s",async cancerHistory=>{
+  const h=fixture();await expect(h.call({...h.payload,cancerHistory})).rejects.toMatchObject({status:400});
+  expect(h.db.ringShare.upsert).not.toHaveBeenCalled();
+ });
  it("uses server results and the CN product while independent AI is closed",async()=>{
   const h=fixture();await h.call({...h.payload,age:999,risk10yPercent:99});
   expect(h.db.ringShare.upsert.mock.calls[0][0].create).toMatchObject({product:"saydian-app-cn",ownerId:"member",snapshot:{kind:"cardiovascular",fields:[{key:"heartAge",value:46},{key:"risk10yPercent",value:.5}]}});
