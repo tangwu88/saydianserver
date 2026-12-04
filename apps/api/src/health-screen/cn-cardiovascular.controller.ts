@@ -212,7 +212,7 @@ export class CnCardiovascularController {
   async risk(
     @CurrentUser() u: AuthenticatedUser,
     @Query()
-    q: { days?: string; pressureKey?: string; restingConfirmed?: string },
+    q: { days?: string; pressureKey?: string; restingConfirmed?: string; cancerHistory?: string },
     @Req() r: RequestWithContext,
   ) {
     const policy = await this.gate();
@@ -241,19 +241,20 @@ export class CnCardiovascularController {
   async share(@CurrentUser() user: AuthenticatedUser, @Req() request: RequestWithContext, @Body() input: unknown) {
     await this.gate();
     if (businessWritesPaused(process.env)) throw new ConflictException("当前暂停创建分享");
-    const { token, note, days, pressureKey, restingConfirmed, inputDigest, reportId, kind } = object(input);
+    const { token, note, days, pressureKey, restingConfirmed, cancerHistory, inputDigest, reportId, kind } = object(input);
     // Earlier unpublished clients previewed a single result; never widen that share.
     if (kind !== undefined || typeof days !== "number" || ![7, 30, 90].includes(days) ||
         typeof inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(inputDigest) ||
         (pressureKey !== undefined && typeof pressureKey !== "string") ||
         (restingConfirmed !== undefined && typeof restingConfirmed !== "boolean") ||
+        (cancerHistory !== undefined && typeof cancerHistory !== "boolean") ||
         (reportId != null && typeof reportId !== "string")) {
       throw new BadRequestException("请先打开当前心血管报告");
     }
     return this.ring.createCardiovascularShare(user.id, token, note, async () => {
       const policy = await this.gate();
       const view = await this.service.cardiovascularRiskAge(user.id, {
-        days: String(days), pressureKey, restingConfirmed: restingConfirmed?.toString(),
+        days: String(days), pressureKey, restingConfirmed: restingConfirmed?.toString(), cancerHistory: cancerHistory?.toString(),
       }, this.actor(user), request.requestId, CN_CARDIO_PRODUCT);
       const currentReport = policy.aiEnabled && !view.reportStale && view.report?.status === "READY" ? view.report.id : null;
       if (view.inputDigest !== inputDigest || (reportId ?? null) !== currentReport) {

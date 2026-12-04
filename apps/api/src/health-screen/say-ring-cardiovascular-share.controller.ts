@@ -25,17 +25,18 @@ export class SayRingCardiovascularShareController {
   async share(@CurrentUser() user: AuthenticatedUser, @Req() request: RequestWithContext, @Body() input: unknown) {
     if (businessWritesPaused(process.env)) throw new ConflictException("当前暂停创建分享");
     await this.login.requireMemberAccess(user);
-    const { token, note, days, pressureKey, restingConfirmed, inputDigest, reportId } = object(input);
+    const { token, note, days, pressureKey, restingConfirmed, cancerHistory, inputDigest, reportId } = object(input);
     if (typeof days !== "number" || ![7, 30, 90].includes(days) ||
         typeof inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(inputDigest) ||
         (pressureKey !== undefined && typeof pressureKey !== "string") ||
         (restingConfirmed !== undefined && typeof restingConfirmed !== "boolean") ||
+        (cancerHistory !== undefined && typeof cancerHistory !== 'boolean') ||
         (reportId != null && typeof reportId !== "string")) {
       throw new BadRequestException("请先打开当前心血管报告");
     }
     return this.ring.createCardiovascularShare(user.id, token, note, async () => {
       const view = await this.screen.cardiovascularRiskAge(user.id, {
-        days: String(days), pressureKey, restingConfirmed: restingConfirmed?.toString(),
+        days: String(days), pressureKey, restingConfirmed: restingConfirmed?.toString(), cancerHistory: cancerHistory?.toString(),
       }, { type: "MEMBER", id: user.id }, request.requestId);
       const currentReport = !view.reportStale && view.report?.status === "READY" ? view.report.id : null;
       if (view.inputDigest !== inputDigest || (reportId ?? null) !== currentReport) {

@@ -1,6 +1,7 @@
 import {
   CARDIOVASCULAR_QUESTIONS,
   FRAMINGHAM_BMI,
+  FRAMINGHAM_30Y_BMI,
   type CardiovascularAnswers,
   type CardiovascularPressure,
   type CardiovascularRisk,
@@ -8,6 +9,7 @@ import {
 } from "@saydian/app-contracts";
 import type { Prisma } from "@prisma/client";
 import { object } from "./aggregation";
+import { framingham30yPercent } from './framingham-30y';
 
 export const CARDIOVASCULAR_KIND = "CARDIOVASCULAR";
 export const CARDIOVASCULAR_TEMPLATE = "member-cardiovascular-v1";
@@ -62,8 +64,10 @@ export function assessCardiovascularRisk(input: {
   pressure: CardiovascularPressure | null;
   unavailableSelection: boolean;
   restingConfirmed: boolean;
+  cancerHistory?: boolean | null;
 }): CardiovascularRisk {
   const { age, heightCm, weightKg, pressure, answers } = input;
+  const young = age !== null && age >= 20 && age < 30;
   const sex =
     input.gender === "MALE" || input.gender === "FEMALE" ? input.gender : null;
   const validHeight =
@@ -74,11 +78,12 @@ export function assessCardiovascularRisk(input: {
     validHeight && validWeight ? weightKg / (heightCm / 100) ** 2 : null;
   const issues: CardiovascularRisk["issues"] = [];
   if (
-    age === null ||
-    age < FRAMINGHAM_BMI.minAge ||
+    age === null || !Number.isFinite(age) ||
+    (age < FRAMINGHAM_BMI.minAge && !young) ||
     age > FRAMINGHAM_BMI.maxAge
   )
     issues.push("age_not_supported");
+  if (young && input.cancerHistory !== false) issues.push('cancer_history');
   if (!sex) issues.push("sex");
   if (!validHeight) issues.push("height");
   if (!validWeight) issues.push("weight");
@@ -96,10 +101,11 @@ export function assessCardiovascularRisk(input: {
     issues.push("resting_confirmation");
 
   const result: CardiovascularRisk = {
-    model: FRAMINGHAM_BMI.id,
+    model: young ? FRAMINGHAM_30Y_BMI.id : FRAMINGHAM_BMI.id,
+    ...(young ? { horizonYears: 30 as const, risk30yPercent: null } : {}),
     evaluatedOn: input.evaluatedOn,
     status:
-      issues.includes("age_not_supported") || answers.priorCvd === true
+      issues.includes("age_not_supported") || answers.priorCvd === true || (young && input.cancerHistory === true)
         ? "NOT_APPLICABLE"
         : "NEEDS_INPUT",
     issues,
@@ -111,6 +117,12 @@ export function assessCardiovascularRisk(input: {
     riskAge: null,
   };
   if (issues.length || !sex || !bmi || !pressure || age === null) return result;
+
+  if (young) return {
+    ...result, status: 'READY',
+    risk30yPercent: Number(framingham30yPercent({ age, male: sex === 'MALE', systolic: pressure.systolic, bmi,
+      smoking: answers.smoking!, treated: answers.treated!, diabetes: answers.diabetes! }).toFixed(10)),
+  };
 
   const c = coefficients[sex];
   const lp =

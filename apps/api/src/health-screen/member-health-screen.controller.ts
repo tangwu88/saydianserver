@@ -212,7 +212,7 @@ export class OwnHealthScreenController {
   @Throttle({ default: { limit: 40, ttl: 60000 } })
   cardiovascularRiskAge(
     @Query()
-    query: { days?: string; pressureKey?: string; restingConfirmed?: string },
+    query: { days?: string; pressureKey?: string; restingConfirmed?: string; cancerHistory?: string },
     @CurrentUser() user: AuthenticatedUser,
     @Req() r: RequestWithContext,
   ) {

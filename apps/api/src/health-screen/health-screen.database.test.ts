@@ -1177,6 +1177,44 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         } finally { vi.stubEnv("SAY_RING_SHARING_ENABLED","false"); }
       });
 
+      it("evaluates young-model inputs and shares the matching thirty-year result", async () => {
+        vi.stubEnv('DEPLOYMENT_SITE', 'cn'); vi.stubEnv('SAY_RING_SHARING_ENABLED', 'true');
+        const original = await db.user.findUniqueOrThrow({ where: { id: otherId } });
+        const member = { type: 'MEMBER' as const, id: otherId };
+        const session = await db.userSession.create({ data: { userId: otherId, accessJti: randomUUID(),
+          refreshTokenHash: randomUUID(), expiresAt: new Date(Date.now() + 3600_000) } });
+        try {
+          await svc.cardiovascularSettings({ enabled: true }, admin);
+          await db.user.update({ where: { id: otherId }, data: { birthday: new Date(`${new Date().getUTCFullYear() - 25}-01-01`), heightCm: 170 } });
+          await svc.saveCardiovascularProfile(otherId, { answers: questions,
+            expectedRevision: (await svc.cardiovascularProfile(otherId, member)).revision }, member);
+          const bp = await svc.saveReference(otherId, { metric: 'BLOOD_PRESSURE', method: 'BLOOD_PRESSURE_MONITOR',
+            context: 'RESTING', unit: 'mmHg', measuredAt: new Date().toISOString(),
+            values: { systolic: 125, diastolic: 78 }, requestKey: randomUUID() }, member);
+          const query = { days: '7', pressureKey: 'reference:' + bp.id };
+          const pending = await svc.cardiovascularRiskAge(otherId, query, member);
+          expect(pending.risk).toMatchObject({ status: 'NEEDS_INPUT', horizonYears: 30, risk30yPercent: null });
+          const view = await svc.cardiovascularRiskAge(otherId, { ...query, cancerHistory: 'false' }, member);
+          expect(view.risk).toMatchObject({ status: 'READY', horizonYears: 30, risk10yPercent: null, riskAge: null });
+          expect(view.risk.risk30yPercent).toBeGreaterThan(0);
+          expect(view.inputDigest).not.toBe(pending.inputDigest);
+          const ring = new RingExperienceService(db as PrismaService);
+          const controller = new SayRingCardiovascularShareController(svc, new MemberScreenLogin(db as PrismaService), ring);
+          const token = Buffer.alloc(32, 0x61).toString('base64url');
+          const payload = { ...query, days: 7, cancerHistory: false, inputDigest: view.inputDigest,
+            reportId: null, token };
+          await controller.share({ id: otherId, sessionId: session.id }, { requestId: 'synthetic-young-cardio' } as never, payload);
+          const shared = (await ring.openShare({ token })).snapshot;
+          expect(shared).toMatchObject({ fields: [{ key: 'risk30yPercent', value: view.risk.risk30yPercent }] });
+          expect(JSON.stringify(shared)).not.toMatch(/cancer|systolic|diastolic|heartAge|risk10yPercent/);
+          await expect(controller.share({ id: otherId, sessionId: session.id }, {} as never,
+            { ...payload, cancerHistory: true, token: Buffer.alloc(32, 0x62).toString('base64url') })).rejects.toMatchObject({ status: 409 });
+        } finally {
+          await db.user.update({ where: { id: otherId }, data: { birthday: original.birthday, heightCm: original.heightCm } });
+          await db.userSession.delete({ where: { id: session.id } }); vi.stubEnv('SAY_RING_SHARING_ENABLED', 'false');
+        }
+      });
+
       it("shares a checked member result, delivers one dated reply and expires the public snapshot", async () => {
         vi.stubEnv("DEPLOYMENT_SITE", "cn");
         vi.stubEnv("SAY_RING_SHARING_ENABLED", "true");

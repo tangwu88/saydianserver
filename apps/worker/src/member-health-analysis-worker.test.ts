@@ -196,6 +196,12 @@ describe("member health analysis provider boundary", () => {
       .toEqual({ status: "NOT_APPLICABLE" });
   });
   it("validates risk evidence and rejects model-generated ages or probabilities", () => {
+    const young = cardiovascularProviderFacts(facts, { ...risk,
+      model: 'framingham-general-cvd-bmi-2009-30y-v1', actualAge: 25,
+      horizonYears: 30, risk30yPercent: 5.8751984278, risk10yPercent: null, riskAge: null });
+    expect(young.risk).toMatchObject({ horizonYears: 30, risk30yPercent: 5.8751984278,
+      risk10yPercent: null, estimatedRiskAge: null });
+    expect(JSON.stringify(young)).not.toContain('cancerHistory');
     const advice = {
       ...content,
       summary: [{ text: "估算风险需结合本次血压来源理解", evidence: [CARDIOVASCULAR_RISK_EVIDENCE] }],

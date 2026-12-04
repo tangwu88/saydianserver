@@ -161,7 +161,7 @@ export const shareClient = String.raw`
   function measureParts(key, value) {
     if (key === 'cardioInsight') return [label(value.zh, value.en), ''];
     if (key === 'heartAge') return [typeof value === 'number' ? number.format(value) : value, label('岁','years')];
-    if (key === 'risk10yPercent') {
+    if (key === 'risk10yPercent' || key === 'risk30yPercent') {
       const text = value > 0 && value < .01 ? '<' + number.format(.01) : new Intl.NumberFormat(shareLocale, {maximumFractionDigits:2}).format(value);
       return [text, '%'];
     }
@@ -272,8 +272,10 @@ export const shareClient = String.raw`
     for (const [key,value] of fields) {
       if (!included.has(key)) addMeasure(details,key,value,key === 'cardioInsight' ? 'cardio-insight' : undefined);
     }
-    if (snapshot.kind === 'cardiovascular' && fields.has('risk10yPercent')) {
-      text('cardio-model',label('基于 Framingham BMI 模型，供健康管理参考。','An estimate from the Framingham BMI model for general wellness.'));
+    if (snapshot.kind === 'cardiovascular' && (fields.has('risk10yPercent') || fields.has('risk30yPercent'))) {
+      text('cardio-model',fields.has('risk30yPercent')
+        ? label('基于 Framingham BMI 30年长期风险模型，供健康管理参考。','A 30-year estimate from the Framingham BMI model for general wellness.')
+        : label('基于 Framingham BMI 模型，供健康管理参考。','An estimate from the Framingham BMI model for general wellness.'));
       el('cardio-model').hidden = false;
     }
     details.hidden = details.childElementCount === 0;
