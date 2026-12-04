@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, readableError, responseData } from "../api";
 const enabled = ref(false),
+  allShops = ref(false),
   shopText = ref(""),
   startAt = ref(""),
   updatedAt = ref<string | null>(null),
@@ -35,6 +36,7 @@ async function load() {
     const value = responseData<any>(await api.get("/commerce-gift-erp"));
     status.value = value;
     enabled.value = value.config.enabled;
+    allShops.value = value.config.allShops === true;
     shopText.value = value.config.shopIds.join("\n");
     startAt.value = value.config.startAt;
     updatedAt.value = value.updatedAt;
@@ -47,9 +49,10 @@ async function load() {
 }
 async function save() {
   if (busy.value) return;
-  const parts = shopText.value.trim()
-    ? shopText.value.trim().split(/[\s,，、;；]+/)
-    : [];
+  const parts =
+    !allShops.value && shopText.value.trim()
+      ? shopText.value.trim().split(/[\s,，、;；]+/)
+      : [];
   if (parts.some((x) => !/^\d+$/.test(x))) {
     ElMessage.error("店铺编号只能填写正整数");
     return;
@@ -68,6 +71,7 @@ async function save() {
   try {
     await api.put("/commerce-gift-erp", {
       enabled: enabled.value,
+      allShops: allShops.value,
       shopIds: parts.map(Number),
       startAt: startAt.value,
       expectedUpdatedAt: updatedAt.value,
@@ -96,7 +100,13 @@ onMounted(load);
       <el-form-item label="自动监听聚水潭售后"
         ><el-switch v-model="enabled"
       /></el-form-item>
-      <el-form-item label="监听店铺编号"
+      <el-form-item label="监听范围">
+        <el-radio-group v-model="allShops">
+          <el-radio :value="true">全部店铺（含线下及后续新增）</el-radio>
+          <el-radio :value="false">指定店铺</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="!allShops" label="监听店铺编号"
         ><el-input
           v-model="shopText"
           type="textarea"
@@ -109,7 +119,7 @@ onMounted(load);
           placeholder="ISO时间，如2026-12-03T00:00:00+08:00"
       /></el-form-item>
       <p class="muted">
-        开始同步后，起始时间与已有店铺保留，可新增店铺。暂停不会自动解冻卡片。已兑换卡的原订单与记录始终保留，需另行核对履约。
+        全部店铺自动覆盖新增店铺。开始同步后，起始时间和已有范围保留，可扩大范围；暂停不会自动解冻卡片。已兑换卡的原订单与记录始终保留，需另行核对履约。
       </p>
       <el-button type="primary" :disabled="busy" @click="save"
         >保存设置</el-button

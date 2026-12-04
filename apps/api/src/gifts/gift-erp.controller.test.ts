@@ -29,9 +29,57 @@ function fixture() {
     $queryRaw: vi.fn(),
     $transaction: async (fn: any) => fn(db),
   };
-  return { controller: new GiftErpController(db), db, audits };
+  return {
+    controller: new GiftErpController(db),
+    db,
+    audits,
+    cursor: () => {
+      db.appSetting.findUnique.mockImplementation(async ({ where }: any) =>
+        where.key === giftErpConfigKey ? row : { key: where.key, value: {} },
+      );
+    },
+  };
 }
 describe("gift ERP admin boundary", () => {
+  it("can expand a running selected scope to all shops but cannot shrink all-shop scope", async () => {
+    const h = fixture(),
+      base = {
+        enabled: true,
+        shopIds: [3],
+        startAt: "2026-01-01T00:00:00.000Z",
+        expectedUpdatedAt: null,
+      };
+    const first = await h.controller.configure({ id: "admin" }, base);
+    h.cursor();
+    const all = await h.controller.configure(
+      { id: "admin" },
+      {
+        ...base,
+        allShops: true,
+        shopIds: [],
+        expectedUpdatedAt: first.updatedAt,
+      },
+    );
+    expect(all.config).toMatchObject({ allShops: true, shopIds: [] });
+    await expect(
+      h.controller.configure(
+        { id: "admin" },
+        { ...base, expectedUpdatedAt: all.updatedAt },
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    await expect(
+      h.controller.configure(
+        { id: "admin" },
+        {
+          ...base,
+          allShops: true,
+          shopIds: [],
+          startAt: "2026-01-02T00:00:00.000Z",
+          expectedUpdatedAt: all.updatedAt,
+        },
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
   it("presents both historical manual voids and automatic receipt voids as read-only records", async () => {
     const h = fixture(),
       adminId = "00000000-0000-4000-8000-000000000001",
