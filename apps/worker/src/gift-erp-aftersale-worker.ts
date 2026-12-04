@@ -52,6 +52,7 @@ export async function matchGiftErpCards(
       const result = giftErpObject(
         await call("/open/orders/out/simple/query", {
           shop_id: Number(sale.shop_id),
+          ...(Number(sale.shop_id) === 0 ? { is_offline_shop: true } : {}),
           o_ids: [Number(sale.o_id)],
           page_index: page,
           page_size: 50,
@@ -289,13 +290,22 @@ export class GiftErpAfterSaleWorker {
       }
     };
     try {
-      const buckets = config.shopIds.flatMap((shopId) =>
-        [false, true].map((archive) => ({
-          shopId,
-          archive,
-          key: `${shopId}_${archive}`,
-        })),
-      );
+      const buckets: Array<{
+        shopId: number | null;
+        archive: boolean;
+        key: string;
+      }> = config.allShops
+        ? [false, true].flatMap((archive) => [
+            { shopId: null, archive, key: `all_${archive}` },
+            { shopId: 0, archive, key: `offline_${archive}` },
+          ])
+        : config.shopIds.flatMap((shopId) =>
+            [false, true].map((archive) => ({
+              shopId,
+              archive,
+              key: `${shopId}_${archive}`,
+            })),
+          );
       const bucket = buckets[Number(cursor.turn || 0) % buckets.length]!;
       const cursors = giftErpObject(cursor.cursors);
       const start = Number(cursors[bucket.key] || 0);
@@ -304,7 +314,8 @@ export class GiftErpAfterSaleWorker {
       const end = Math.min(begin + 6 * 86400_000, Date.now());
       const result = giftErpObject(
         await call("/open/refund/single/query", {
-          shop_id: bucket.shopId,
+          ...(bucket.shopId === null ? {} : { shop_id: bucket.shopId }),
+          ...(bucket.shopId === 0 ? { is_offline_shop: true } : {}),
           page_index: 1,
           page_size: 10,
           is_get_total: false,
@@ -318,10 +329,19 @@ export class GiftErpAfterSaleWorker {
               }),
         }),
       );
-      const rows = list(result.datas);
+      const rows =
+        result.datas == null &&
+        result.has_next === false &&
+        result.data_count === 0
+          ? []
+          : list(result.datas);
       let max = start;
       for (const row of rows) {
-        if (Number(row.shop_id) !== bucket.shopId)
+        if (
+          !Number.isSafeInteger(row.shop_id) ||
+          row.shop_id < 0 ||
+          (bucket.shopId !== null && row.shop_id !== bucket.shopId)
+        )
           throw new Error("售后返回店铺不一致");
         const version = giftErpVersion(row);
         max = Math.max(max, Number(version));
@@ -351,17 +371,23 @@ export class GiftErpAfterSaleWorker {
       });
       for (const pending of retry) {
         const value = giftErpObject(pending.value);
-        if (!config.shopIds.includes(Number(value.shopId))) continue;
+        if (!config.allShops && !config.shopIds.includes(Number(value.shopId)))
+          continue;
         const data = giftErpObject(
           await call("/open/refund/single/query", {
             shop_id: Number(value.shopId),
+            ...(Number(value.shopId) === 0 ? { is_offline_shop: true } : {}),
             as_ids: [Number(value.asId)],
             page_index: 1,
             page_size: 50,
             archive: value.archive === true,
           }),
         );
-        const fresh = list(data.datas).filter(
+        const fresh = (
+          data.datas == null && data.has_next === false && data.data_count === 0
+            ? []
+            : list(data.datas)
+        ).filter(
           (row) =>
             String(row.as_id) === String(value.asId) &&
             Number(row.shop_id) === Number(value.shopId),
@@ -506,7 +532,7 @@ export class GiftErpAfterSaleWorker {
             orderId: String(row.o_id),
             orderNo: String(row.so_id || ""),
             fingerprint,
-            status: String(row.status),
+            erpStatus: String(row.status),
             shopStatus: String(row.shop_status || ""),
             goodStatus: String(row.good_status || ""),
           },

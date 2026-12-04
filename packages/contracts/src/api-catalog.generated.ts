@@ -28682,8 +28682,8 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/gifts/gift-erp.controller.ts",
       "summary": "配置聚水潭售后兑换卡联动",
-      "request": "{enabled:boolean,shopIds:正整数数组最多20,startAt:ISO时间,expectedUpdatedAt:ISO或首次null}；仅中国站超级管理员",
-      "response": "最新配置状态；申请冻结，good_status=SELLER_RECEIVED即作废，不等待平台退款；尚未收货的撤销/驳回解除本单冻结；并发修改409；开始后起始时间和已有店铺不可移除；暂停不自动解冻",
+      "request": "{enabled:boolean,allShops?:boolean(默认false；true覆盖全部线上/线下及新增店铺),shopIds:正整数数组最多20(全部模式可空),startAt:ISO时间,expectedUpdatedAt:ISO或首次null}；仅中国站超级管理员",
+      "response": "最新配置状态；申请冻结，good_status=SELLER_RECEIVED即作废，不等待平台退款；尚未收货的撤销/驳回解除本单冻结；并发修改409；开始后起始时间和已有店铺不可移除；可扩大为全部店铺但不能缩小全部范围；暂停不自动解冻",
       "dependency": "主库礼品兑换；固定只读聚水潭接口，明文密钥不返回",
       "successStatus": 200,
       "contract": {

@@ -47,6 +47,7 @@ export function giftErpVersion(row: Record<string, unknown>): string {
 }
 export type GiftErpConfig = {
   enabled: boolean;
+  allShops?: boolean;
   shopIds: number[];
   startAt: string;
 };
@@ -55,6 +56,7 @@ export function parseGiftErpConfig(input: unknown): GiftErpConfig {
   if (
     !body ||
     typeof body.enabled !== "boolean" ||
+    (body.allShops !== undefined && typeof body.allShops !== "boolean") ||
     !Array.isArray(body.shopIds) ||
     body.shopIds.length > 20 ||
     body.shopIds.some((x) => !Number.isSafeInteger(x) || x <= 0)
@@ -67,10 +69,11 @@ export function parseGiftErpConfig(input: unknown): GiftErpConfig {
     Date.parse(body.startAt) > Date.now()
   )
     throw new Error("请填写有效的监听起始时间，不能晚于当前时间");
-  if (body.enabled && !shopIds.length)
+  if (body.enabled && !body.allShops && !shopIds.length)
     throw new Error("启用前至少配置一个店铺");
   return {
     enabled: body.enabled,
+    ...(body.allShops === true ? { allShops: true } : {}),
     shopIds,
     startAt: new Date(body.startAt).toISOString(),
   };

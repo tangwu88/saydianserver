@@ -104,4 +104,22 @@ describe("ERP refund to gift policy", () => {
         }),
       ).toThrow();
   });
+  it("allows explicit all-shop scope without a numbered allowlist and keeps legacy defaults", () => {
+    const startAt = "2026-01-01T00:00:00Z";
+    expect(
+      parseGiftErpConfig({
+        enabled: true,
+        allShops: true,
+        shopIds: [],
+        startAt,
+      }),
+    ).toMatchObject({ allShops: true, shopIds: [] });
+    expect(
+      parseGiftErpConfig({ enabled: true, shopIds: [3], startAt }).allShops,
+    ).toBeUndefined();
+    for (const allShops of ["true", 1, null])
+      expect(() =>
+        parseGiftErpConfig({ enabled: true, allShops, shopIds: [3], startAt }),
+      ).toThrow();
+  });
 });

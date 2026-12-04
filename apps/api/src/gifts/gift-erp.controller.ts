@@ -66,7 +66,13 @@ export class GiftErpController {
     if (
       Object.keys(body).some(
         (key) =>
-          !["enabled", "shopIds", "startAt", "expectedUpdatedAt"].includes(key),
+          ![
+            "enabled",
+            "allShops",
+            "shopIds",
+            "startAt",
+            "expectedUpdatedAt",
+          ].includes(key),
       )
     )
       throw new BadRequestException("不支持的配置字段");
@@ -84,9 +90,11 @@ export class GiftErpController {
       if (
         cursor &&
         (previous.startAt !== config.startAt ||
-          (previous.shopIds as number[]).some(
-            (id) => !config.shopIds.includes(id),
-          ))
+          (previous.allShops === true && config.allShops !== true) ||
+          (!config.allShops &&
+            (previous.shopIds as number[]).some(
+              (id) => !config.shopIds.includes(id),
+            )))
       )
         throw new BadRequestException(
           "已监听的起始时间和店铺不能移除；可暂停或新增店铺，避免遗留冻结卡",

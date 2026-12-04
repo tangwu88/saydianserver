@@ -268,7 +268,12 @@ function integrationFixture() {
     db,
     data,
     hit: h.hit,
+    ship: h.ship,
     request,
+    reply: (value: any) =>
+      request.mockImplementationOnce(
+        async () => new Response(JSON.stringify({ code: 0, data: value })),
+      ),
     run: () => new GiftErpAfterSaleWorker(db, request as any).runOnce(),
     card: () => card,
     settings: () => settings,
@@ -279,6 +284,80 @@ function integrationFixture() {
   };
 }
 describe("durable ERP polling and gift actions", () => {
+  it("accepts an explicitly empty offline result but refuses unknown malformed lists", async () => {
+    const h = integrationFixture();
+    Object.assign(h.settings().get(giftErpConfigKey).value, {
+      allShops: true,
+      shopIds: [],
+    });
+    h.settings().set(giftErpCursorKey, {
+      key: giftErpCursorKey,
+      value: { turn: 1 },
+      updatedAt: new Date(),
+    });
+    h.reply({ datas: null, has_next: false, data_count: 0 });
+    await h.run();
+    expect(h.settings().get(giftErpCursorKey).value.lastError).toBe("");
+    expect(h.settings().get(giftErpCursorKey).value.turn).toBe(2);
+    h.reply({ datas: null, has_next: true, data_count: 0 });
+    await h.run();
+    expect(h.settings().get(giftErpCursorKey).value.lastError).toBeTruthy();
+  });
+  it("polls all current and future shops without a fixed allowlist and retains scope cursors", async () => {
+    const h = integrationFixture();
+    Object.assign(h.settings().get(giftErpConfigKey).value, {
+      allShops: true,
+      shopIds: [],
+    });
+    await h.run();
+    expect(h.card().status).toBe("FROZEN");
+    expect(
+      h.audits().find((x) => x.action === "GIFT_ERP_HOLD").afterJson,
+    ).toMatchObject({ status: "FROZEN", erpStatus: "WaitConfirm" });
+    const biz = JSON.parse(
+      new URLSearchParams(h.request.mock.calls[0]![1].body).get("biz")!,
+    );
+    expect(biz).not.toHaveProperty("shop_id");
+    expect(h.settings().get(giftErpCursorKey).value.cursors.all_false).toBe(1);
+  });
+  it("polls offline shop zero explicitly and proves its original outbound", async () => {
+    const h = integrationFixture();
+    Object.assign(h.settings().get(giftErpConfigKey).value, {
+      allShops: true,
+      shopIds: [],
+    });
+    h.settings().set(giftErpCursorKey, {
+      key: giftErpCursorKey,
+      value: { turn: 1 },
+      updatedAt: new Date(),
+    });
+    h.data.shop_id = 0;
+    h.hit.shop_id = 0;
+    h.ship.shop_id = 0;
+    await h.run();
+    expect(h.card().status).toBe("FROZEN");
+    const requests = h.request.mock.calls.map((call) => ({
+      url: String(call[0]),
+      biz: JSON.parse(new URLSearchParams(call[1].body).get("biz")!),
+    }));
+    for (const request of requests.filter((x) => !x.url.includes("skusn")))
+      expect(request.biz).toMatchObject({ shop_id: 0, is_offline_shop: true });
+    expect(h.settings().get(giftErpCursorKey).value.cursors.offline_false).toBe(
+      1,
+    );
+  });
+  it("refuses a malformed all-shop source without advancing or changing cards", async () => {
+    const h = integrationFixture();
+    Object.assign(h.settings().get(giftErpConfigKey).value, {
+      allShops: true,
+      shopIds: [],
+    });
+    h.data.shop_id = undefined;
+    await h.run();
+    expect(h.card().status).toBe("ACTIVE");
+    expect(h.settings().get(giftErpCursorKey).value.lastError).toBeTruthy();
+    expect(h.audits()).toHaveLength(0);
+  });
   it("freezes, ignores replay, releases and finally voids while keeping source data private", async () => {
     const h = integrationFixture();
     await h.run();
