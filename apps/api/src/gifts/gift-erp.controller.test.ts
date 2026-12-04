@@ -41,6 +41,43 @@ function fixture() {
   };
 }
 describe("gift ERP admin boundary", () => {
+  it("filters related logs and totals before pagination and excludes unlinked pending reviews", async () => {
+    const h = fixture();
+    h.db.auditLog.findMany = vi.fn(async () => []);
+    h.db.auditLog.count = vi.fn(async () => 0);
+    await h.controller.logs({ page: "2" });
+    await h.controller.status();
+    const query = h.db.auditLog.findMany.mock.calls[0][0];
+    expect(query).toMatchObject({
+      skip: 20,
+      take: 20,
+      where: {
+        OR: [
+          {
+            action: {
+              in: [
+                "GIFT_ERP_CONFIG",
+                "GIFT_ERP_HOLD",
+                "GIFT_ERP_RELEASE",
+                "GIFT_ERP_VOID",
+              ],
+            },
+          },
+          {
+            action: "GIFT_ERP_REVIEW",
+            afterJson: { path: ["giftRelated"], equals: true },
+          },
+        ],
+      },
+    });
+    expect(h.db.auditLog.count).toHaveBeenCalledWith({ where: query.where });
+    expect(h.db.appSetting.count).toHaveBeenCalledWith({
+      where: {
+        key: { startsWith: "commerce_gift_erp_review_" },
+        value: { path: ["giftRelated"], equals: true },
+      },
+    });
+  });
   it("can expand a running selected scope to all shops but cannot shrink all-shop scope", async () => {
     const h = fixture(),
       base = {

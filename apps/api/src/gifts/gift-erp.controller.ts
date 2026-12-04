@@ -33,7 +33,10 @@ export class GiftErpController {
       this.prisma.appSetting.findUnique({ where: { key: giftErpConfigKey } }),
       this.prisma.appSetting.findUnique({ where: { key: giftErpCursorKey } }),
       this.prisma.appSetting.count({
-        where: { key: { startsWith: "commerce_gift_erp_review_" } },
+        where: {
+          key: { startsWith: "commerce_gift_erp_review_" },
+          value: { path: ["giftRelated"], equals: true },
+        },
       }),
     ]);
     const state = safeObject(cursor?.value);
@@ -130,7 +133,24 @@ export class GiftErpController {
       1,
       Math.min(10000, Number.parseInt(query.page || "1", 10) || 1),
     );
-    const where = { action: { startsWith: "GIFT_ERP_" } };
+    const where: Prisma.AuditLogWhereInput = {
+      OR: [
+        {
+          action: {
+            in: [
+              "GIFT_ERP_CONFIG",
+              "GIFT_ERP_HOLD",
+              "GIFT_ERP_RELEASE",
+              "GIFT_ERP_VOID",
+            ],
+          },
+        },
+        {
+          action: "GIFT_ERP_REVIEW",
+          afterJson: { path: ["giftRelated"], equals: true },
+        },
+      ],
+    };
     const [items, total] = await Promise.all([
       this.prisma.auditLog.findMany({
         where,
