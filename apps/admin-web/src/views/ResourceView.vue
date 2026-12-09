@@ -118,7 +118,7 @@ const downloadPlatformOptions = [
   { key: "ios", label: "iPhone", packageLabel: "TestFlight / App Store" },
   { key: "harmonyos", label: "HarmonyOS", packageLabel: "HAP" },
 ] as const;
-const visibleDownloadPlatformOptions = computed(() => form.value.key === "cn_app_update" ? downloadPlatformOptions.filter(platform => platform.key === "android") : downloadPlatformOptions);
+const visibleDownloadPlatformOptions = computed(() => downloadPlatformOptions);
 const appUpdateSettingKeys = new Set(["app_update", "global_app_update", "say_ring_app_update", "cn_app_update"]);
 const contentProductOptions = [
   { value: "shared", label: "通用内容" },

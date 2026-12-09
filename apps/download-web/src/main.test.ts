@@ -235,6 +235,13 @@ describe("isolated download pages", () => {
     expect(p.cards.get("ios")!.fields.get('[data-field="action"]')!.href).toBe("");
     expect(p.cards.get("harmonyos")!.fields.get('[data-field="action"]')!.href).toBe("");
   });
+  it("renders configured Chinese iOS and HarmonyOS downloads alongside existing Android",async()=>{
+    const p=page('/global/down');
+    const value={...cn,releases:cn.releases.map(r=>r.platform==='ios'?{...r,status:'available',pendingReason:undefined,destination:{kind:'app_store',url:'https://apps.apple.com/cn/app/test/id123456789'}}:r.platform==='harmonyos'?{...r,status:'available',destination:{kind:'direct',url:'/global/down/files/saydian-app-cn-test.hap',fileName:'saydian-app-cn-test.hap',sizeBytes:123,sha256:'a'.repeat(64)}}:r)};
+    vi.stubGlobal('fetch',vi.fn(async()=>response(value)));await import('./main');
+    await vi.waitFor(()=>expect(p.cards.get('ios')!.fields.get('[data-field="action"]')!.href).toBe('https://apps.apple.com/cn/app/test/id123456789'));
+    expect(p.cards.get('harmonyos')!.fields.get('[data-field="action"]')!.href).toBe('/global/down/files/saydian-app-cn-test.hap');
+  });
 
   it.each(["missing", "legacy", "health", "wrong-package", "missing-product", "foreign-file"])("never substitutes another app for %s Chinese metadata", async failure => {
     const p = page("/down/cn");

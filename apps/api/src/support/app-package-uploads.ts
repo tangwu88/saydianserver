@@ -14,7 +14,6 @@ export type StagedPackage = { path: string; size: number; sha256: string };
 export function packageTarget(name: unknown, platformInput: unknown, productInput: unknown = "say-ring") {
   const platform = String(platformInput ?? "").trim().toLowerCase(), product = String(productInput ?? "say-ring");
   if (!["saidian", "saydian-global", "say-ring", "saydian-app-cn"].includes(product)) throw new BadRequestException("请选择有效的 App");
-  if (product === "saydian-app-cn" && platform !== "android") throw new BadRequestException("中文版目前仅发布安卓安装包");
   const extension = platform === "android" ? "apk" : platform === "harmonyos" ? "hap" : "";
   if (!extension || !String(name ?? "").toLowerCase().endsWith(`.${extension}`)) throw new BadRequestException("请选择与平台匹配的 APK 或 HAP 安装包");
   return { platform, product, extension };

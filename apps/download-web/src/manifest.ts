@@ -65,8 +65,6 @@ export function productManifestFromApiData(
         !isRecord(release) ||
         release.packageId !== (product === "cn" && release.platform === "ios" ? "" :
           `${packageId}${release.platform === "harmonyos" ? ".hm" : ""}`) ||
-        (product === "cn" && release.platform !== "android" &&
-          (release.status !== "coming_soon" || release.destination)) ||
         (product === "cn" && isRecord(release.destination) &&
           release.destination.kind === "direct" &&
           !String(release.destination.fileName).startsWith("saydian-app-cn-")) ||

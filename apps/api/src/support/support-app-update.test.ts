@@ -554,4 +554,11 @@ describe("Chinese app isolated updates", () => {
         parseGlobalDownloadManifest(invalid, "saydian-app-cn"),
       ).toThrow();
   });
+  it("publishes Chinese iOS and HarmonyOS while rejecting cross-product HarmonyOS metadata",()=>{
+    const value=cnManifest();
+    const full={...value,releases:value.releases.map(r=>r.platform==='ios'?{...r,status:'available',destination:{kind:'app_store',url:'https://apps.apple.com/cn/app/test/id123456789'}}:r.platform==='harmonyos'?{...r,status:'available',destination:{kind:'direct',url:'/global/down/files/saydian-app-cn-test.hap',fileName:'saydian-app-cn-test.hap',sizeBytes:123,sha256:'a'.repeat(64)}}:r)};
+    expect(parseGlobalDownloadManifest(full,'saydian-app-cn').releases.map(r=>r.status)).toEqual(['available','available','available']);
+    for(const patch of [{packageId:'cn.saydian.ring.hm'},{destination:{kind:"direct",sizeBytes:123,sha256:"a".repeat(64),url:'/global/down/files/say-ring-test.hap',fileName:'say-ring-test.hap'}}])
+      expect(()=>parseGlobalDownloadManifest({...full,releases:full.releases.map(r=>r.platform==='harmonyos'?{...r,...patch}:r)},'saydian-app-cn')).toThrow();
+  });
 });

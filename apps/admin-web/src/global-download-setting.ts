@@ -245,10 +245,10 @@ export function cnDownloadEditorToManifest(editor: DownloadManifestEditor) {
           platform,
           {
             ...editor.releases[platform as "ios" | "harmonyos"],
-            status: "coming_soon" as const,
-            versionName: android.versionName,
-            buildNumber: android.buildNumber,
-            url: "",
+            ...(editor.releases[platform as "ios" | "harmonyos"].status === "coming_soon" &&
+              !editor.releases[platform as "ios" | "harmonyos"].versionName.trim() &&
+              editor.releases[platform as "ios" | "harmonyos"].buildNumber == null
+              ? {versionName: android.versionName, buildNumber: android.buildNumber} : {}),
           },
         ]),
       ),

@@ -40,12 +40,6 @@ export function parseGlobalDownloadManifest(
   const releases = publishedReleases.map((value) => {
     const release = safeObject(value);
     const platform = String(release.platform ?? "");
-    if (
-      product === "saydian-app-cn" &&
-      platform !== "android" &&
-      (release.status !== "coming_soon" || release.destination)
-    )
-      throw new Error("Only Android is published for the Chinese app.");
     if (!(platform in packageIds) || release.packageId !== packageIds[platform])
       throw new Error(
         "The release package identity does not match the global application.",
