@@ -62,8 +62,19 @@ it("overwrites an interrupted partial disk write at the original offset on retry
 it("rejects wrong product, extension, digest, UUID and over-limit declarations", async () => {
   const h = await fixture();
   for (const input of [{ ...h.input, requestId: "../../outside" }, { ...h.input, fileName: "client.app" }, { ...h.input, sizeBytes: 128 * packageChunkBytes + 1 }, { ...h.input, sizeBytes: 0 }, { ...h.input, sha256: "invalid" }]) await expect(h.manager.start("owner", input, "harmonyos", "say-ring")).rejects.toThrow();
-  await expect(h.manager.start("owner", h.input, "harmonyos", "saydian-app-cn")).rejects.toThrow();
+  await expect(h.manager.start("owner", h.input, "ios", "saydian-app-cn")).rejects.toThrow();
   await expect(h.manager.start("owner", h.input, "harmonyos", "unknown")).rejects.toThrow();
+});
+it("uploads a Chinese HarmonyOS package with independent product naming and session identity", async () => {
+  const h=await fixture(123);
+  await h.manager.start('owner',h.input,'harmonyos','saydian-app-cn');
+  await expect(h.start()).rejects.toThrow();
+  await h.part(0);
+  const result=await h.manager.complete('owner',h.input.requestId);
+  expect(result.fileName).toMatch(/^saydian-app-cn-harmonyos-.*\.hap$/);
+  expect(result.sha256).toBe(h.input.sha256);
+  expect(h.publish.mock.calls[0]?.[2]).toBe('harmonyos');
+  expect(h.publish.mock.calls[0]?.[3]).toBe('saydian-app-cn');
 });
 it("rejects incomplete, oversized, out-of-order and conflicting fragments without publishing", async () => {
   const h = await fixture(); await h.start();
