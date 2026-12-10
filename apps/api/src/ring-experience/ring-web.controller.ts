@@ -87,15 +87,24 @@ const client = String.raw`
     }
     link.hidden = false;
     link.textContent = title;
+    if (cnProduct && /MicroMessenger/i.test(navigator.userAgent)) {
+      el('open-help').hidden = false;
+      text('open-help', route === 'invite'
+        ? '微信中如未打开 App，可点右上角选择在浏览器打开，或复制邀请码到赛电SayDian 的「邀请亲友」中输入。'
+        : '微信中如未打开 App，可点右上角选择在浏览器打开。');
+    }
   }
   async function invite() {
-    text('title',label('远程爱邀请','Care invitation'));
+    text('title',label('远程关爱邀请','Care invitation'));
     if (!/^[A-HJ-NP-Z2-9]{20}$/.test(token)) { unavailable(); return; }
+    let inviter = '';
     try {
       const result = await post('care/invitations/preview', {code:token});
-      if (result.inviterName) text('title', label(result.inviterName + '想关心你',result.inviterName + ' wants to check in on you'));
+      inviter = typeof result.inviterName === 'string' ? result.inviterName.trim() : '';
+      if (!cnProduct && inviter) text('title', label(inviter + '想关心你',inviter + ' wants to check in on you'));
     } catch (_) { unavailable(); return; }
-    text('note',label('在 App 接受邀请，可自行选择要分享的健康指标。','Accept in Say Ring and choose which health metrics to share.'));
+    text('note',(cnProduct && inviter ? inviter + ' 邀请你加入远程关爱。' : '') +
+      label('在 App 接受邀请，可自行选择要分享的健康指标。','Accept in Say Ring and choose which health metrics to share.'));
     const code = token.match(/.{1,5}/g).join(' ');
     text('code',code);
     text('day',label('安装后可再次点击原消息，或输入下方邀请码。','After installing, tap the original message again or enter the invitation code below.'));
@@ -132,24 +141,28 @@ const otherEntry = `
   else memberResponse();
 `;
 
-function html(mode: string, nonce: string, launchOrigin: string, title: string, product: RingProduct) {
+function html(mode: string, nonce: string, launchOrigin: string,
+  titles: { documentTitle: string; categoryTitle: string } | null, product: RingProduct) {
   const cn = product === cnRingProduct;
   const brand = cn ? "赛电SayDian" : "Say Ring";
   // Only transform static first-party templates, never user titles, notes or records.
   const branded = (source: string) => cn ? source.replaceAll("Say Ring", brand)
     .replaceAll('<a id="download" href="https://app.saydian.cn/down2">下载 ' + brand + '</a>', '<span id="download" hidden></span>') : source;
   const sharing = mode === "share";
-  const titleText = title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const heading = mode === "invite" ? "远程关爱邀请" : mode === "respond" ? "回应好友" : titles?.categoryTitle ?? "分享记录";
+  const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  const previewTitle = cn ? brand + " · " + heading : brand;
+  const description = cn ? (mode === "invite" ? "打开关爱邀请，选择希望与亲友共享的内容。" : mode === "respond" ? "打开分享页，回应好友。" : "打开查看好友分享的记录。") : "Open a share from " + brand;
   return `<!DOCTYPE html>
 <html lang="zh-Hans"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<meta name="apple-itunes-app" content="app-id=${cn ? "6815530368" : "6816549943"}">
-<meta property="og:title" content="${brand}">
-<meta property="og:description" content="Open a share from ${brand}">
-<title>${titleText}</title><style nonce="${nonce}">${css}${sharing ? shareStyles : ""}</style>
-</head><body data-mode="${mode}" data-launch-origin="${launchOrigin}" data-product="${product}">${sharing ? branded(shareLayout) : branded(`<main>
-<header>Say Ring</header><h1 id="title">Say Ring</h1>
+<meta name="apple-itunes-app" content="app-id=${cn ? "6838541795" : "6816549943"}">
+<meta property="og:title" content="${escape(previewTitle)}">
+<meta property="og:description" content="${escape(description)}">
+<title>${escape(titles?.documentTitle ?? previewTitle)}</title><style nonce="${nonce}">${css}${sharing ? shareStyles : ""}</style>
+</head><body data-mode="${mode}" data-launch-origin="${launchOrigin}" data-product="${product}">${sharing ? branded(shareLayout(cn ? escape(heading) : "")) : branded(`<main>
+<header>Say Ring</header><h1 id="title">${cn ? heading : brand}</h1>
 <p id="day"></p><p id="code"></p><p id="note"></p>
 <dl id="fields"></dl><div id="actions"></div><p id="status" role="status"></p>
 <footer id="footer" hidden><a id="open" hidden></a><a id="download" href="https://app.saydian.cn/down2">下载 Say Ring</a></footer>
@@ -163,7 +176,7 @@ async function renderPage(ring: RingExperienceService, mode: string, host: strin
   language: string | undefined, reference: unknown, response: Response, product: RingProduct) {
     if (product === cnRingProduct && process.env.DEPLOYMENT_SITE === "us") throw new NotFoundException();
     if (!["share", "invite", "respond"].includes(mode)) throw new NotFoundException();
-    const title = mode === "share" ? await ring.shareTitle(reference, product === cnRingProduct ? "zh-Hans" : language, product) : null;
+    const titles = mode === "share" ? await ring.sharePageTitles(reference, product === cnRingProduct ? "zh-Hans" : language, product) : null;
     const nonce = randomBytes(18).toString("base64");
     const launchOrigin = product === ringProduct && process.env.DEPLOYMENT_SITE !== "us" &&
       process.env.SAY_RING_APP_LINK_HOST_ENABLED === "true" &&
@@ -172,7 +185,7 @@ async function renderPage(ring: RingExperienceService, mode: string, host: strin
       "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex,nofollow,noarchive",
       "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
-    }).type("html").send(html(mode, nonce, launchOrigin, title ?? (product === cnRingProduct ? "赛电SayDian" : "Say Ring"), product));
+    }).type("html").send(html(mode, nonce, launchOrigin, titles, product));
 }
 
 @Controller("global/say-ring")

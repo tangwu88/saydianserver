@@ -10,7 +10,7 @@ import {
   cnRingProduct, ringProduct, type RingProduct, calendarDate, careAudio, careMessageKinds, cleanText, currentCareWeek, digest,
   inviteCode, newInviteCode, reactionKinds, ringAvailability, ringEnabled, ringSnapshot, ringUuid, shareToken,
 } from "./ring-contract";
-import { shareProjectNames } from "./ring-share-presentation";
+import { shareProjectNames, shareTitles } from "./ring-share-presentation";
 
 type Tx = Prisma.TransactionClient;
 const dayMs = 86_400_000;
@@ -149,6 +149,10 @@ export class RingExperienceService {
   }
 
   async shareTitle(reference: unknown, acceptLanguage: string | undefined, product: RingProduct = ringProduct) {
+    return (await this.sharePageTitles(reference, acceptLanguage, product))?.documentTitle ?? null;
+  }
+
+  async sharePageTitles(reference: unknown, acceptLanguage: string | undefined, product: RingProduct) {
     if (typeof reference !== "string" || !/^[0-9a-f]{64}$/.test(reference) ||
         !ringAvailability().sharing) return null;
     const row = await this.activeShare(reference, product);
@@ -156,9 +160,14 @@ export class RingExperienceService {
     const language = (acceptLanguage ?? "zh-Hans").split(/[;,]/, 1)[0]!.trim().toLowerCase();
     const chinese = /^zh(?:-|$)/.test(language) && !/(?:^|-)(hant|tw|hk|mo)(?:-|$)/.test(language);
     const project = shareProjectNames(row.snapshot)[chinese ? 0 : 1];
-    const note = safeObject(row.snapshot).note;
-    return [publicName(row.owner.nickname), project, typeof note === "string" ? note.trim() : null, product === cnRingProduct ? "赛电SayDian" : "Say Ring"]
+    const { kind, note } = safeObject(row.snapshot);
+    const documentTitle = [publicName(row.owner.nickname), project, typeof note === "string" ? note.trim() : null, product === cnRingProduct ? "赛电SayDian" : "Say Ring"]
       .filter(Boolean).join(" · ");
+    // Link previews can be cached by chat clients. Only use fixed category labels there.
+    const categoryTitle = typeof kind === "string" && Object.hasOwn(shareTitles, kind)
+      ? shareTitles[kind as keyof typeof shareTitles][chinese ? 0 : 1]
+      : chinese ? "分享记录" : "Shared record";
+    return { documentTitle, categoryTitle };
   }
 
   private activeShare(key: string, product: RingProduct = ringProduct) {

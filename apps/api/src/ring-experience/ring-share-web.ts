@@ -102,10 +102,11 @@ export const shareStyles = `
   .share-page #open-help { margin:.55rem .15rem 0; font-size:.85rem; color:var(--muted) }
 `;
 
-export const shareLayout = `
+export const shareLayout = (heading: string) => `
 <main class="share-page">
   <header class="share-brand"><span class="brand-ring" aria-hidden="true"></span>Say Ring</header>
   <section id="share-state" class="share-state">
+    ${heading ? `<h1>${heading}</h1>` : ""}
     <p id="share-state-text" role="status"></p>
     <button type="button" id="retry-share" hidden></button>
   </section>
@@ -300,7 +301,7 @@ export const shareClient = String.raw`
     el('retry-share').hidden = !retry;
   }
   function expiredShare() {
-    document.title = 'Say Ring';
+    document.title = cnProduct ? '分享已失效 · 赛电SayDian' : 'Say Ring';
     for (const id of ['report','reply','footer','open-help']) el(id).hidden = true;
     shareState(label('这条分享链接已失效。','This shared link has expired.'),false);
   }

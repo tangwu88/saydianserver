@@ -50,6 +50,24 @@ it("filters share details, titles, invite previews and messages by product", asy
   expect(db.ringCareMessage.findMany.mock.calls[0][0].where.product).toBe(cnRingProduct);
 });
 
+it.each([
+  ["sleep", "睡眠报告"], ["workout", "运动记录"], ["health", "健康记录"],
+  ["week", "我的这一周"], ["cardiovascular", "心血管健康"],
+])("gives %s a category-only chat preview", async (kind, expected) => {
+  enabled();
+  const row = { owner: { nickname: "测试昵称" }, snapshot: {
+    kind, note: "私有备注", fields: [{ key: "sportName", value: "自定义运动名" }],
+  } };
+  const db: any = { ringShare: { findFirst: vi.fn().mockResolvedValue(row) } };
+  const service = new RingExperienceService(db);
+  const titles = await service.sharePageTitles("a".repeat(64), "zh-Hans", cnRingProduct);
+  expect(titles?.documentTitle).toContain("私有备注");
+  expect(titles?.categoryTitle).toBe(expected);
+  expect(db.ringShare.findFirst).toHaveBeenCalledTimes(1);
+  db.ringShare.findFirst.mockResolvedValue(null);
+  expect(await service.sharePageTitles("a".repeat(64), "zh-Hans", cnRingProduct)).toBeNull();
+});
+
 it("stores CN inbox messages without enqueueing disabled system push", async () => {
   const tx:any={
     notification:{upsert:vi.fn(async()=>({id:"notification"}))},
@@ -66,11 +84,11 @@ it("stores CN inbox messages without enqueueing disabled system push", async () 
 });
 
 it("renders separate CN HTML without a Say Ring download or changing user titles", async () => {
-  const ring:any={shareTitle:vi.fn(async()=>"Synthetic Say Ring <title>")};
-  const render=async(Controller:any) => {
+  const ring={sharePageTitles:vi.fn(async()=>({documentTitle:'Synthetic Say Ring <title>',categoryTitle:'睡眠报告'}))};
+  const render=async(Controller:any, mode = "share") => {
     let html="";
     const response:any={set:vi.fn().mockReturnThis(),type:vi.fn().mockReturnThis(),send:(body:string)=>{html=body;}};
-    await new Controller(ring).page("share","app.saydian.cn","en-US","a".repeat(64),response);
+    await new Controller(ring).page(mode,"app.saydian.cn","en-US","a".repeat(64),response);
     const script=html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)?.[1];
     expect(script).toBeDefined();
     expect(()=>new Script(script!)).not.toThrow();
@@ -78,13 +96,24 @@ it("renders separate CN HTML without a Say Ring download or changing user titles
   };
   const cn=await render(CnRingWebController);
   expect(cn).toContain('data-product="saydian-app-cn"');
+  expect(cn).toContain('content="app-id=6838541795"');
   expect(cn).toContain('/global/saydian-cn/ring/');
   expect(cn).toContain("cc.saidian.app");
   expect(cn).toContain("<title>Synthetic Say Ring &lt;title&gt;</title>");
   expect(cn).not.toContain('href="https://app.saydian.cn/down2"');
   expect(cn).toContain('id="download" hidden');
-  expect(ring.shareTitle).toHaveBeenCalledWith("a".repeat(64),"zh-Hans",cnRingProduct);
+  expect(ring.sharePageTitles).toHaveBeenCalledWith("a".repeat(64),"zh-Hans",cnRingProduct);
+  expect(cn).toContain('<meta property="og:title" content="赛电SayDian · 睡眠报告">');
+  expect(cn).toContain('<h1>睡眠报告</h1>');
+  const invite=await render(CnRingWebController, "invite");
+  expect(invite).toContain('<title>赛电SayDian · 远程关爱邀请</title>');
+  expect(invite).toContain('<meta property="og:title" content="赛电SayDian · 远程关爱邀请">');
+  expect(invite).toContain('<h1 id="title">远程关爱邀请</h1>');
+  expect(invite).not.toContain('远程爱邀请');
+  const respond=await render(CnRingWebController, "respond");
+  expect(respond).toContain('<title>赛电SayDian · 回应好友</title>');
   const original=await render(RingWebController);
+  expect(original).toContain('content="app-id=6816549943"');
   expect(original).toContain('href="https://app.saydian.cn/down2"');
   expect(original).toContain('data-product="say-ring"');
   vi.stubEnv("DEPLOYMENT_SITE","us");
