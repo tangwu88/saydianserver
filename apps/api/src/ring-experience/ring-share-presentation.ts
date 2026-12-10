@@ -6,6 +6,16 @@ export const shareTitles = {
   cardiovascular: ['心血管健康','Cardiovascular health'],
 } as const;
 
+export function shareLanguage(acceptLanguage?: string): 'zh-Hans' | 'en' {
+  const first = (acceptLanguage || 'zh-Hans').split(/[;,]/, 1)[0]!.trim().toLowerCase();
+  return /^zh(?:-|$)/.test(first) && !/(?:^|-)(hant|tw|hk|mo)(?:-|$)/.test(first) ? 'zh-Hans' : 'en';
+}
+
+export function escapeShareHtml(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
 export const shareFieldNames = {
   sleepMinutes: ['睡眠时长','Sleep duration','min'], deepMinutes: ['深睡','Deep sleep','min'],
   sleepAverageMinutes: ['平均睡眠','Average sleep','min'],

@@ -27583,6 +27583,44 @@
       }
     },
     {
+      "key": "RingProductShareController.page",
+      "method": "GET",
+      "path": "/global/say-ring/product/:id",
+      "auth": "public",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "in": "header",
+          "name": "accept-language",
+          "type": "string | undefined",
+          "optional": false
+        }
+      ],
+      "envelope": "raw-or-legacy",
+      "source": "apps/api/src/commerce/ring-product-share.controller.ts",
+      "summary": "Say Ring 好友商品链接",
+      "request": "id 为公开商品编号；支持 Accept-Language",
+      "response": "返回含商品名的 HTML、聊天预览标题及商城原商品入口",
+      "dependency": "仅从已发布目录读取；下架商品返回 404 页面",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/commerce/ring-product-share.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "ContentController.categories",
       "method": "GET",
       "path": "/api/saydian-app/v2/content/categories",

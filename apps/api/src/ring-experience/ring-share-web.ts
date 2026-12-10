@@ -301,7 +301,9 @@ export const shareClient = String.raw`
     el('retry-share').hidden = !retry;
   }
   function expiredShare() {
-    document.title = cnProduct ? '分享已失效 · 赛电SayDian' : 'Say Ring';
+    const heading = label('分享链接已失效','Share link expired');
+    el('share-state').querySelector('h1').textContent = heading;
+    document.title = cnProduct ? '分享已失效 · 赛电SayDian' : heading + ' · Say Ring';
     for (const id of ['report','reply','footer','open-help']) el(id).hidden = true;
     shareState(label('这条分享链接已失效。','This shared link has expired.'),false);
   }

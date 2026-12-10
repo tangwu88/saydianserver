@@ -60,6 +60,7 @@ export const notes = {
   "RingFirmwareAdminController.enable": entry("暂停或启用固件", "{enabled}", "对应固件", "启用要求相应平台真机记录及精确升级路径、原厂包与文件摘要校验"),
   "RingEngagementAdminController.summary": entry("分享与关爱的聚合结果和举报", "无", "{usage,reports}", "后台权限；聚合结果"),
   "RingEngagementAdminController.remove": entry("移除已举报的问候", "无", "{ok}", "后台权限及操作审计"),
+  "RingProductShareController.page": entry("Say Ring 好友商品链接", "id 为公开商品编号；支持 Accept-Language", "返回含商品名的 HTML、聊天预览标题及商城原商品入口", "仅从已发布目录读取；下架商品返回 404 页面"),
   "RingWebController.page": entry("第一方分享、邀请或回应 H5", "mode为share、invite或respond；share可选title引用", "HTML；标题含分享者昵称、项目及存在的留言；报告授权片段由浏览器处理", "标题引用只读取有效链接的标题；完整快照逐次校验"),
   "CnRingWebController.page": entry("赛电SayDian专属分享、邀请或回应H5", "mode为share/invite/respond；share可选title引用；token仅在fragment", "简体中文HTML；cc.saidian.app专属路径及打开按钮，不链接Say Ring下载", "只读有效CN分享标题；独立CN接口查询；未启用系统推送不创建投递任务；中国站"),
   "UniversalLinksController.androidAssociation": entry("Android App Links 关联文件", "无", "已配置的正式包公钥指纹；未配置为空", "部署域名"),

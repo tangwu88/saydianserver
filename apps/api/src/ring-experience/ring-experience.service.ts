@@ -10,7 +10,7 @@ import {
   cnRingProduct, ringProduct, type RingProduct, calendarDate, careAudio, careMessageKinds, cleanText, currentCareWeek, digest,
   inviteCode, newInviteCode, reactionKinds, ringAvailability, ringEnabled, ringSnapshot, ringUuid, shareToken,
 } from "./ring-contract";
-import { shareProjectNames, shareTitles } from "./ring-share-presentation";
+import { shareLanguage, shareProjectNames, shareTitles } from "./ring-share-presentation";
 
 type Tx = Prisma.TransactionClient;
 const dayMs = 86_400_000;
@@ -157,8 +157,7 @@ export class RingExperienceService {
         !ringAvailability().sharing) return null;
     const row = await this.activeShare(reference, product);
     if (!row) return null;
-    const language = (acceptLanguage ?? "zh-Hans").split(/[;,]/, 1)[0]!.trim().toLowerCase();
-    const chinese = /^zh(?:-|$)/.test(language) && !/(?:^|-)(hant|tw|hk|mo)(?:-|$)/.test(language);
+    const chinese = shareLanguage(acceptLanguage) === 'zh-Hans';
     const project = shareProjectNames(row.snapshot)[chinese ? 0 : 1];
     const { kind, note } = safeObject(row.snapshot);
     const documentTitle = [publicName(row.owner.nickname), project, typeof note === "string" ? note.trim() : null, product === cnRingProduct ? "赛电SayDian" : "Say Ring"]

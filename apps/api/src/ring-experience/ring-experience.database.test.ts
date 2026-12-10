@@ -357,10 +357,10 @@ describe.runIf(process.env.RUN_RING_EXPERIENCE_DATABASE_TESTS === "1")("Say Ring
     ]);
     expect((await request("shares/member-response","POST",second.token,{token,kind:"walk",named:true})).status).toBe(403);
     const h5 = root + "/global/say-ring/share";
-    const page = await fetch(h5);
+    const page = await fetch(h5, {headers:{"accept-language":"en"}});
     expect(page.status).toBe(200);
     expect(page.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(await page.text()).toContain("<title>Say Ring</title>");
+    expect(await page.text()).toContain("<title>Shared report · Say Ring</title>");
     const titleUrl = h5 + "?title=" + reference;
     const titled = await fetch(titleUrl, {headers:{"accept-language":"en-US,en;q=0.9"}});
     expect(titled.status).toBe(200);
@@ -368,6 +368,8 @@ describe.runIf(process.env.RUN_RING_EXPERIENCE_DATABASE_TESTS === "1")("Say Ring
     const markup = await titled.text();
     expect(markup).toContain("<title>Synthetic Ring Member · Blood pressure record · Synthetic &lt;/title&gt; &amp; &lt;img src=x&gt; · Say Ring</title>");
     expect(markup).not.toContain(token);
+    expect(markup).toContain('<meta property="og:title" content="Health record · Say Ring">');
+    expect(markup).toContain('<meta name="twitter:title" content="Health record · Say Ring">');
     expect(markup).not.toContain("122.5");
     const chinese = await fetch(titleUrl, {headers:{"accept-language":"zh-CN,en;q=0.7"}});
     expect(await chinese.text()).toContain("Synthetic Ring Member · 血压记录 · Synthetic");
@@ -376,7 +378,7 @@ describe.runIf(process.env.RUN_RING_EXPERIENCE_DATABASE_TESTS === "1")("Say Ring
     await request("shares/" + create.data.id,"DELETE",actor.token);
     expect((await request("shares/open","POST",undefined,{token})).status).toBe(404);
     expect((await request("shares/" + create.data.id,"GET",actor.token)).status).toBe(404);
-    expect(await (await fetch(titleUrl)).text()).toContain("<title>Say Ring</title>");
+    expect(await (await fetch(titleUrl, {headers:{"accept-language":"zh-CN"}})).text()).toContain("<title>好友分享的报告 · Say Ring</title>");
   });
 
   it("accepts only one claimant, delivers messages, and keeps voice and goals inside the relationship", async () => {
