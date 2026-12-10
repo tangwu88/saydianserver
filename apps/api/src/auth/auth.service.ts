@@ -45,12 +45,19 @@ import {
 } from "./global-wechat-policy";
 import { isOwnPromoter } from "../common/member-promoter-identity";
 import { wechatMiniConfiguration } from "../common/wechat-mini-config";
-import { globalLegalBundle } from "./global-legal";
+import { globalLegalBundle, type GlobalLegalProduct } from "./global-legal";
 import { businessWritesPaused, shouldPauseWorkers } from "@saydian/app-contracts";
 import { usMigrationStatus } from "./us-migration-status";
 
 const accessLifetimeSeconds = 15 * 60;
-const refreshLifetimeMs = 30 * 24 * 60 * 60 * 1000;
+const dayMs = 24 * 60 * 60 * 1000;
+const defaultSessionDays = 30;
+const chinaSayRingSessionDays = 365;
+
+interface MemberSessionOptions {
+  sessionId?: string;
+  product?: GlobalLegalProduct | undefined;
+}
 
 export interface RegisterInput {
   mobile: string;
@@ -239,14 +246,11 @@ export class AuthService {
         id: session.id,
         refreshTokenHash: tokenHash,
         revokedAt: null,
-        ...(verifiedMallRequired
-          ? {
-              user: {
-                status: UserStatus.ACTIVE,
-                mobileVerifiedAt: { not: null },
-              },
-            }
-          : {}),
+        expiresAt: { gt: new Date() },
+        user: {
+          status: UserStatus.ACTIVE,
+          ...(verifiedMallRequired ? { mobileVerifiedAt: { not: null } } : {}),
+        },
       },
       data: {
         accessJti,
@@ -388,7 +392,7 @@ export class AuthService {
     return this.mallSession(session);
   }
 
-  async issueMallSession(userId: string, sessionId?: string) {
+  async issueMallSession(userId: string, options: MemberSessionOptions = {}) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
     });
@@ -398,7 +402,7 @@ export class AuthService {
     ) {
       throw new UnauthorizedException("请先完成手机号或邮箱验证");
     }
-    return this.mallSession(await this.issueSession(userId, sessionId));
+    return this.mallSession(await this.issueSession(userId, options));
   }
 
   consumeMobileBindingCode(mobile: string, code: string) {
@@ -742,7 +746,15 @@ export class AuthService {
     return this.toProfile(user);
   }
 
-  async issueSession(userId: string, sessionId: string = randomUUID()): Promise<SessionContract> {
+  async issueSession(
+    userId: string,
+    { sessionId = randomUUID(), product }: MemberSessionOptions = {},
+  ): Promise<SessionContract> {
+    const site = process.env.DEPLOYMENT_SITE ?? "cn";
+    const lifetimeDays = product === "say-ring" && site === "cn"
+      ? chinaSayRingSessionDays
+      : defaultSessionDays;
+    const createdAt = new Date();
     const accessJti = randomUUID();
     const refreshToken = randomToken();
     await this.prisma.userSession.create({
@@ -751,7 +763,8 @@ export class AuthService {
         userId,
         accessJti,
         refreshTokenHash: this.refreshHash(refreshToken),
-        expiresAt: new Date(Date.now() + refreshLifetimeMs),
+        createdAt,
+        expiresAt: new Date(createdAt.getTime() + lifetimeDays * dayMs),
       },
     });
     return this.sessionContract(userId, sessionId, accessJti, refreshToken);

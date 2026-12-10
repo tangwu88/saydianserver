@@ -412,6 +412,7 @@ describe("global native WeChat phone binding", () => {
       wechatProfileProof: pending.wechatProfileProof,
     });
     expect(session.member.id).toBe(h.users[0].id);
+    expect(h.auth.issueSession).toHaveBeenLastCalledWith(h.users[0].id, { product: "say-ring" });
     expect(h.users[0]).toMatchObject({
       mobile: "+8613812345678",
       mobileVerifiedAt: expect.any(Date),
@@ -456,6 +457,7 @@ describe("global native WeChat phone binding", () => {
       product: "say-ring",
     });
     expect(next.member.id).toBe(h.users[0].id);
+    expect(h.auth.issueSession).toHaveBeenLastCalledWith(h.users[0].id, { product: "say-ring" });
     expect(next).not.toHaveProperty("requiresPhoneBinding");
   });
 });

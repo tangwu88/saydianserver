@@ -12346,7 +12346,7 @@
       "envelope": "v2",
       "source": "apps/api/src/auth/auth.controller.ts",
       "summary": "验证码重置密码",
-      "request": "国内{mobile,code,password/newPassword}；国际{challengeId,code,password}",
+      "request": "国内{mobile,code,password/newPassword}；国际{challengeId,code,password,product?}",
       "response": "Session；旧会话失效",
       "dependency": "对应部署的验证码供应商",
       "successStatus": 201,
@@ -12388,6 +12388,12 @@
                 },
                 "password": {
                   "type": "string"
+                },
+                "product": {
+                  "enum": [
+                    "saydian-global",
+                    "say-ring"
+                  ]
                 }
               },
               "required": [
@@ -12491,8 +12497,8 @@
       "envelope": "v2",
       "source": "apps/api/src/auth/auth.controller.ts",
       "summary": "轮换刷新令牌",
-      "request": "{refreshToken}；客户端必须串行刷新并替换旧令牌",
-      "response": "Session",
+      "request": "{refreshToken}。客户端串行刷新并替换令牌。中国站 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。",
+      "response": "Session，访问令牌有效期 15 分钟",
       "dependency": "核心服务",
       "successStatus": 201,
       "contract": {
@@ -16469,7 +16475,7 @@
       "envelope": "raw-or-legacy",
       "source": "apps/api/src/commerce/commerce-compat.controller.ts",
       "summary": "商城手机号或邮箱验证码登录",
-      "request": "{channel:sms|email,identifier,code,challengeId?,consentVersion,locale?,product?,ageConfirmed?,referralCode?,partnerCode?,partnerNoticeVersion?}；伙伴码只在新会员创建事务绑定，已有会员登录不变更；国际 Say Ring 新会员必须product=say-ring且ageConfirmed=true，不收集出生日期",
+      "request": "{channel:sms|email,identifier,code,challengeId?,consentVersion,locale?,product?,authFlow?,ageConfirmed?,referralCode?,partnerCode?,partnerNoticeVersion?}；伙伴码只在新会员创建事务绑定，已有会员登录不变更；国际 Say Ring 新会员必须product=say-ring且ageConfirmed=true，不收集出生日期",
       "response": "验证成功后返回商城raw会话；账号不存在时自动建立无密码会员；Say Ring缺少年龄确认返回400 minimum_age_confirmation_required",
       "dependency": "验证码一次消费；停用账号拒绝；国内手机号使用sms记录，邮箱和国际手机号使用challengeId",
       "successStatus": 201,

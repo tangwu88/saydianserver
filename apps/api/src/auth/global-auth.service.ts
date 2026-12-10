@@ -263,7 +263,9 @@ export class GlobalAuthService {
     }
     if (body.referralCode)
       await this.auth.bindReferral(userId, String(body.referralCode));
-    return this.auth.issueMallSession(userId);
+    // The native app and the storefront use the same code-login endpoint.
+    const product = body.authFlow === "verified-password-v1" ? legal.product : undefined;
+    return this.auth.issueMallSession(userId, { product });
   }
 
   private async requestChallenge(
@@ -444,7 +446,7 @@ export class GlobalAuthService {
         );
       throw error;
     }
-    return this.auth.issueSession(userId);
+    return this.auth.issueSession(userId, { product: legal.product });
   }
 
   async registerWithoutVerification(input: unknown) {
@@ -633,7 +635,7 @@ export class GlobalAuthService {
         });
       }
     });
-    return this.auth.issueSession(user.id);
+    return this.auth.issueSession(user.id, { product: legal.product });
   }
 
   async resetPassword(input: unknown) {
@@ -676,7 +678,9 @@ export class GlobalAuthService {
         return user.id;
       },
     );
-    return this.auth.issueSession(userId);
+    // Only a successful, single-use recovery challenge reaches session issuance.
+    const product = body.product === "say-ring" ? "say-ring" : undefined;
+    return this.auth.issueSession(userId, { product });
   }
 
   private async consume<T>(

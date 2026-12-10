@@ -895,7 +895,7 @@ export class GiftService {
         "短信验证码错误、已使用或已过期，请重新获取",
       );
     const sessionId = randomUUID(),
-      login = await this.auth.issueMallSession(result.userId, sessionId);
+      login = await this.auth.issueMallSession(result.userId, { sessionId });
     const bound = await this.prisma.commerceGiftSession.updateMany({
       where: {
         id: initial.id,

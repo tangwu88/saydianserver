@@ -318,6 +318,7 @@ describe("global registration challenges", () => {
       product: "say-ring",
       ageConfirmed: true,
     });
+    expect(h.auth.issueSession).toHaveBeenCalledWith(expect.any(String), { product: "say-ring" });
     expect(
       h.tx.consentRecord.create.mock.calls.map(([call]: any[]) => call.data),
     ).toEqual([
@@ -361,7 +362,7 @@ describe("global registration challenges", () => {
     expect(h.records().get(challenge.challengeId).consumedAt).toBeInstanceOf(Date);
     await expect(h.service.loginWithCode(input)).rejects.toThrow("expired");
     expect(h.users().size).toBe(1);
-    expect(h.auth.issueMallSession).toHaveBeenCalledOnce();
+    expect(h.auth.issueMallSession).toHaveBeenCalledExactlyOnceWith(session.user.id, { product: "say-ring" });
   });
   it.each(["wrong-code", "expired", "undelivered", "wrong-email", "wrong-channel", "wrong-purpose", "attempts-exhausted", "missing-age", "old-consent", "writes-paused", "consent-write-failed"])("does not register/sign in a new Say Ring email for %s", async (failure) => {
     const h = harness();
@@ -439,7 +440,7 @@ describe("global registration challenges", () => {
     expect(h.records().get(challenge.challengeId).consumedAt).toBeInstanceOf(Date);
     await expect(h.service.loginWithCode({ ...input, ageConfirmed: true })).rejects.toThrow("expired");
     expect(h.users().size).toBe(1);
-    expect(h.auth.issueMallSession).toHaveBeenCalledOnce();
+    expect(h.auth.issueMallSession).toHaveBeenCalledExactlyOnceWith(session.user.id, { product: "say-ring" });
   });
   it.each(["wrong-code", "expired", "undelivered", "wrong-phone", "wrong-purpose", "attempts-exhausted"])("does not create a Say Ring phone account for %s", async (failure) => {
     const h = harness();
@@ -605,6 +606,16 @@ describe("global registration challenges", () => {
       ).rejects.toThrow("expired");
     },
   );
+  it("keeps a storefront code login on the ordinary term even with Say Ring legal documents", async () => {
+    const h = harness();
+    const identity = { channel: "email", identifier: "storefront@example.net", product: "say-ring", locale: "en" };
+    const challenge = await h.service.requestLoginCode(identity);
+    const session = await h.service.loginWithCode({
+      ...identity, challengeId: challenge.challengeId, code: h.delivery.send.mock.calls[0]![0].code,
+      consentVersion: "v1", ageConfirmed: true,
+    });
+    expect(h.auth.issueMallSession).toHaveBeenCalledWith(session.user.id, { product: undefined });
+  });
   it("binds a captured promoter when an international member completes code login", async () => {
     const h = harness();
     const challenge = await h.service.requestLoginCode({
@@ -622,6 +633,7 @@ describe("global registration challenges", () => {
       locale: "en",
       referralCode: "TEAM01",
     });
+    expect(h.auth.issueMallSession).toHaveBeenCalledWith(session.user.id, { product: undefined });
     expect(h.auth.bindReferral).toHaveBeenCalledWith(session.user.id, "TEAM01");
   });
   it("supports the same passwordless email login independent of former realm", async () => {
@@ -814,7 +826,7 @@ describe("global registration challenges", () => {
     ).rejects.toThrow("UTF-8");
     expect(h.sessions).toHaveLength(0);
   });
-  it("resets a verified account and revokes previous sessions in the same transaction", async () => {
+  it.each([undefined, "say-ring"])("resets a verified account for %s and revokes previous sessions in the same transaction", async (product) => {
     const h = harness();
     h.users().set("member", {
       id: "member",
@@ -828,10 +840,12 @@ describe("global registration challenges", () => {
       purpose: "reset_password",
     });
     const session = await h.service.resetPassword({
+      product,
       challengeId: ch.challengeId,
       code: h.delivery.send.mock.calls[0]![0].code,
       password: "Synthetic-new-password!",
     });
+    expect(h.auth.issueSession).toHaveBeenCalledWith("member", { product });
     expect(h.users().get(session.member.id).passwordHash).not.toBe("old");
     expect(h.tx.userSession.updateMany).toHaveBeenCalledWith({
       where: { userId: "member", revokedAt: null },
@@ -954,7 +968,7 @@ describe("global registration challenges", () => {
         }),
       }),
     ]);
-    expect(h.auth.issueSession).toHaveBeenCalledWith("ring-password-user");
+    expect(h.auth.issueSession).toHaveBeenCalledWith("ring-password-user", { product: "say-ring" });
     expect(h.tx.user.create).not.toHaveBeenCalled();
     expect(h.users().get("ring-password-user")).toMatchObject({
       emailVerifiedAt: null,

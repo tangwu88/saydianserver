@@ -108,7 +108,7 @@
 | `POST /api/saidian-mall/v1/auth/sms/request` | 商城短信登录验证码 | public | {mobile,usage?:login\|bind_mobile} | 发送状态；只有非生产ALLOW_TEST_OTP显式启用时返回开发验证码 | 短信供应商或隔离开发测试 |
 | `POST /api/saidian-mall/v1/auth/sms/login` | 商城短信登录 | public | {mobile,code,consentVersion,referralCode?} | 商城兼容会话；会员身份与主系统统一 | 短信供应商 |
 | `POST /api/saidian-mall/v1/auth/code/request` | 商城统一登录验证码 | public | {channel:sms\|email,identifier,locale?} | 手机号走国内sms集成（支持阿里云直连），邮箱与国际手机号返回一次性challengeId；不返回正式验证码 | 通道真实配置、频率限制和维护门禁 |
-| `POST /api/saidian-mall/v1/auth/code/login` | 商城手机号或邮箱验证码登录 | public | {channel:sms\|email,identifier,code,challengeId?,consentVersion,locale?,product?,ageConfirmed?,referralCode?,partnerCode?,partnerNoticeVersion?}；伙伴码只在新会员创建事务绑定，已有会员登录不变更；国际 Say Ring 新会员必须product=say-ring且ageConfirmed=true，不收集出生日期 | 验证成功后返回商城raw会话；账号不存在时自动建立无密码会员；Say Ring缺少年龄确认返回400 minimum_age_confirmation_required | 验证码一次消费；停用账号拒绝；国内手机号使用sms记录，邮箱和国际手机号使用challengeId |
+| `POST /api/saidian-mall/v1/auth/code/login` | 商城手机号或邮箱验证码登录 | public | {channel:sms\|email,identifier,code,challengeId?,consentVersion,locale?,product?,authFlow?,ageConfirmed?,referralCode?,partnerCode?,partnerNoticeVersion?}；伙伴码只在新会员创建事务绑定，已有会员登录不变更；国际 Say Ring 新会员必须product=say-ring且ageConfirmed=true，不收集出生日期 | 验证成功后返回商城raw会话；账号不存在时自动建立无密码会员；Say Ring缺少年龄确认返回400 minimum_age_confirmation_required | 验证码一次消费；停用账号拒绝；国内手机号使用sms记录，邮箱和国际手机号使用challengeId |
 | `POST /api/saidian-mall/v1/auth/wechat/mini` | 商城小程序微信登录 | public | {code,consentVersion,consentAccepted:true,locale?,referralCode?} | 已验证会员返回商城兼容会话；未关联已验证会员返回requiresAccountBinding:true，不创建匿名账号；未配置暂不可用 | wechat_mini独立凭证和当前已发布协议；小程序平台返回的OpenID/UnionID，不能由客户端提供 |
 | `POST /api/saidian-mall/v1/auth/wechat/mini/bind` | 当前已验证会员绑定小程序微信 | member | 鉴权；{code,consentVersion,consentAccepted:true,locale?} | {bound:true}；绑定冲突返回409，不合并账号或替换会话 | 微信小程序凭证、当前协议与已验证手机号/邮箱；锁定会员后逐项检查OpenID/UnionID归属 |
 | `POST /api/saidian-mall/v1/auth/refresh` | 轮换商城刷新令牌 | public | {refreshToken} | 新商城兼容会话 | 核心服务 |
@@ -203,8 +203,8 @@
 | `POST /api/saydian-app/v2/auth/wechat-bind-phone` | 原生微信首次登录绑定手机号 | public | {bindTicket,challengeId,code:6位数字,consentVersion,locale?,product?,ageConfirmed?,wechatProfileProof}；Say Ring必须product=say-ring；仅会创建会员时ageConfirmed必须为true，不收集出生日期 | Session；缺少年龄确认返回400 minimum_age_confirmation_required；验证码、微信票据和配置均一次性校验；同手机号映射H5现有会员，OpenID/UnionID冲突409且不自动合并；同意记录写入对应产品文档类型 | 有效微信绑定票据和未消费短信验证码 |
 | `POST /api/saydian-app/v2/auth/sms-code` | 发送验证码 | public | {mobile,usage:register/reset_password} | 发送状态；不返回验证码 | 短信供应商 |
 | `POST /api/saydian-app/v2/auth/register-with-sms` | 短信注册 | public | {mobile,code,password,nickname?,consentVersion} | Session | 短信供应商 |
-| `POST /api/saydian-app/v2/auth/reset-password` | 验证码重置密码 | public | 国内{mobile,code,password/newPassword}；国际{challengeId,code,password} | Session；旧会话失效 | 对应部署的验证码供应商 |
-| `POST /api/saydian-app/v2/auth/refresh` | 轮换刷新令牌 | public | {refreshToken}；客户端必须串行刷新并替换旧令牌 | Session | 核心服务 |
+| `POST /api/saydian-app/v2/auth/reset-password` | 验证码重置密码 | public | 国内{mobile,code,password/newPassword}；国际{challengeId,code,password,product?} | Session；旧会话失效 | 对应部署的验证码供应商 |
+| `POST /api/saydian-app/v2/auth/refresh` | 轮换刷新令牌 | public | {refreshToken}。客户端串行刷新并替换令牌。中国站 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。 | Session，访问令牌有效期 15 分钟 | 核心服务 |
 | `POST /api/saydian-app/v2/auth/logout` | 退出当前会话 | member | 无请求体 | {loggedOut:true} | 核心服务 |
 | `GET /api/saydian-app/v2/auth/migration-status` | 查询本人美国迁移核验状态 | member | 仅美国部署、当前会员会话；不接受账号参数 | {completed:false} 或已核验批次、来源/目标账号和域名、verifiedAt | 私有迁移凭证；未完成迁移不得复制手机缓存 |
 | `POST /api/saydian-app/v2/auth/delete-account` | 提交账号注销申请 | member | 无请求体 | 注销任务；并非立即删除全部数据 | 核心服务 |

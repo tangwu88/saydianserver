@@ -155,7 +155,8 @@ export class GlobalWechatAppService {
             return current.userId;
           })
           .catch(identityConflict);
-        return this.auth.issueSession(userId);
+        const product = body.appProduct === "saydian-app-cn" ? "saydian-app-cn" : legal.product;
+        return this.auth.issueSession(userId, { product });
       }
     }
     const token = randomBytes(32).toString("hex");
@@ -469,13 +470,14 @@ export class GlobalWechatAppService {
             ageConsent,
             globalConsentSource("global_app_wechat", legal),
           );
-          return { invalid: false as const, userId: saved.id };
+          return { invalid: false as const, userId: saved.id, product: legal.product };
         },
         { maxWait: 10_000, timeout: 30_000 },
       )
       .catch(identityConflict);
     if (result.invalid) throw invalidCode();
-    return this.auth.issueSession(result.userId);
+    const product = body.appProduct === "saydian-app-cn" ? "saydian-app-cn" : result.product;
+    return this.auth.issueSession(result.userId, { product });
   }
 
   private requireAvailable() {
