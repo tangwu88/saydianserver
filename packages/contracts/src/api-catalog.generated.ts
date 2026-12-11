@@ -31218,6 +31218,63 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "CnCardiovascularController.ecgInterpretationNotice",
+      "method": "GET",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/ecg-interpretation",
+      "auth": "member",
+      "roles": [],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "读取本次心电AI说明",
+      "request": "正常会员Bearer，无目标会员参数",
+      "response": "noticeVersion、provider、model、disclosure、limitation；no-store",
+      "dependency": "CN独立心血管总开关与AI开关；受支持的千问配置；不继承通用AI隐藏规则",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CnCardiovascularController.ecgInterpretation",
+      "method": "POST",
+      "path": "/api/saydian-app/v2/health/cardiovascular-cn/ecg-interpretation",
+      "auth": "member",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+      "summary": "主动授权本次心电波形摘要解读",
+      "request": "consent必须true，noticeVersion须匹配；sampleFrequency为50至1000整数，sampleCount为五至一百八十秒；points为16至256个严格递增的[index,mV]原始点，mV绝对值不超过5；metrics仅heartRate/hrv/sdnn/rmssd/qt/respiratoryRate数字；拒绝身份字段",
+      "response": "summary、signalNotes、measurementNotes、suggestions、provider、model、generatedAt、noticeVersion、limitation；不生成疾病风险数值；校验失败503；版本变化409；no-store",
+      "dependency": "会员鉴权、逐次授权审计、CN专属AI开关前后复核、停写限制、每分钟三次与单会员并发限制；仅向支持的千问发送数字摘要，无身份信息，不存波形或模型回复，无迁移、不扣报告次数",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/health-screen/cn-cardiovascular.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "CnCardiovascularController.status",
       "method": "GET",
       "path": "/api/saydian-app/v2/health/cardiovascular-cn/status",

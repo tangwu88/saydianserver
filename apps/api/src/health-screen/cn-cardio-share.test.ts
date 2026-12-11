@@ -12,7 +12,7 @@ function fixture() {
   const view:any={inputDigest:"a".repeat(64),reportStale:false,report:{id:"private-report",status:"READY"},shareCard:{date:"2026-12-02",age:46,risk10yPercent:.5,insight:null}};
   const screen:any={handle:(fn:any)=>fn(),cardiovascularRiskAge:vi.fn(async()=>view)};
   const ring=new RingExperienceService(db);
-  const controller=new CnCardiovascularController(screen,db,ring);
+  const controller=new CnCardiovascularController(screen,db,ring,{} as never);
   const payload={days:7,inputDigest:view.inputDigest,reportId:null,token:"A".repeat(43),note:"一起记录"};
   const call=(input:any=payload)=>controller.share({id:"member"} as never,{requestId:"fixture-request"} as never,input);
   return {flags,db,screen,view,payload,call,ring};

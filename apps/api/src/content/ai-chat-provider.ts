@@ -16,6 +16,7 @@ export async function callChatProvider(
   settings: { baseUrl: string; apiKey: string; model: string },
   locale: string | undefined,
   diagnose: (failure: ChatFailureDiagnostic) => void,
+  options?: { systemPrompt: string; maxTokens: number; temperature: number; timeoutMs?: number },
 ): Promise<string> {
   const started = Date.now();
   let errorKey = "AI_PROVIDER_NETWORK";
@@ -31,11 +32,17 @@ export async function callChatProvider(
       body: JSON.stringify({
         model: settings.model,
         messages: [
-          { role: "system", content: globalAiSystemPrompt(locale) },
+          {
+            role: "system",
+            content: options?.systemPrompt ?? globalAiSystemPrompt(locale),
+          },
           { role: "user", content },
         ],
+        ...(options
+          ? { max_tokens: options.maxTokens, temperature: options.temperature, response_format: { type: "json_object" } }
+          : {}),
       }),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 60_000),
     });
     upstreamStatus = response.status;
     if (!response.ok) {

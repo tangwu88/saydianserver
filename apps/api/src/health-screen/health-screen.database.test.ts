@@ -1086,7 +1086,7 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         await settingsAdmin.updateSetting("cn_app_display", {value:{hideAi:false}});
         expect((await db.appSetting.findUniqueOrThrow({where:{key:"cn_app_display"}})).value).toMatchObject({cardiovascularEnabled:true,cardiovascularAiEnabled:true});
         await settingsAdmin.updateSetting("cn_app_display", {value:{hideAi:true}});
-        const controller = new CnCardiovascularController(svc, db as PrismaService, new RingExperienceService(db as PrismaService)), user = { id: userId } as never, request = { requestId: "cn-native-synthetic" } as never;
+        const controller = new CnCardiovascularController(svc, db as PrismaService, new RingExperienceService(db as PrismaService), {} as never), user = { id: userId } as never, request = { requestId: "cn-native-synthetic" } as never;
         const generic = await db.healthProfile.findUnique({ where: { userId } });
         const type = "saydian_cn_cardiovascular_analysis";
         await db.globalLegalDocument.create({ data: { documentType: type, version: tag+"-cn", locale: "zh-Hans", title: "Synthetic CN notice", contentHtml: "<p>Only isolated test</p>", reviewed: true, active: true, publishedAt: new Date() } });
@@ -1153,7 +1153,7 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         await svc.saveCardiovascularProfile(otherId,{answers:questions,expectedRevision:(await svc.cardiovascularProfile(otherId,member)).revision},member);
         const pressure = await svc.saveReference(otherId,{metric:"BLOOD_PRESSURE",method:"BLOOD_PRESSURE_MONITOR",context:"RESTING",unit:"mmHg",measuredAt:new Date().toISOString(),values:{systolic:120,diastolic:80},requestKey:randomUUID()},member);
         const ring = new RingExperienceService(db as PrismaService);
-        const controller = new CnCardiovascularController(svc,db as PrismaService,ring);
+        const controller = new CnCardiovascularController(svc,db as PrismaService,ring,{} as never);
         const identity={id:otherId} as never, request={requestId:"cn-share-database"} as never;
         const view = await controller.risk(identity,{days:"7",pressureKey:"reference:"+pressure.id},request);
         expect(view.risk.status).toBe("READY");

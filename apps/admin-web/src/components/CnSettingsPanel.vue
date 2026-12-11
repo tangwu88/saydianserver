@@ -99,10 +99,10 @@ async function saveAi() {
         <el-form-item label="心血管健康报告">
           <el-switch v-model="ai.cardiovascularEnabled" :disabled="busy" active-text="开放APP报告" inactive-text="关闭" />
         </el-form-item>
-        <el-form-item label="心血管 AI 分析">
+        <el-form-item label="心血管 / 心电 AI 分析">
           <el-switch v-model="ai.cardiovascularAiEnabled" :disabled="busy" active-text="启用" inactive-text="关闭" />
         </el-form-item>
-        <el-alert title="心血管 AI 由独立开关控制，不受“隐藏通用 AI”影响。报告总入口关闭时不会执行；开启后仍须本人专项授权、确认次数并具备合格数据。需1065或更新的安卓版；其他端须安装支持此功能的版本。" type="info" :closable="false" />
+        <el-alert title="心血管及心电 AI 由本独立开关控制，不受“隐藏通用 AI”影响。总入口关闭时不会执行。心血管报告沿用专项授权、次数及数据要求；1091及更新客户端的心电波形解读另需逐次授权，只解读采样摘要，不补算缺失的设备疾病风险指数。其他端须安装支持此功能的版本。" type="info" :closable="false" />
         <el-form-item label="睡眠 AI 分析">
           <el-switch
             v-model="ai.sleepAiEnabled"

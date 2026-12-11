@@ -36,6 +36,7 @@ import {
   authorizeScreen,
 } from "@saydian/health-domain";
 import { HealthScreenService } from "./health-screen.service";
+import { ContentService } from "../content/content.service";
 
 @ApiTags("cn-cardiovascular-self")
 @Controller("api/saydian-app/v2/health/cardiovascular-cn")
@@ -45,12 +46,26 @@ export class CnCardiovascularController {
     private readonly service: HealthScreenService,
     private readonly db: PrismaService,
     private readonly ring: RingExperienceService,
+    private readonly content: ContentService,
   ) {}
   private actor(user: AuthenticatedUser) {
     return { type: "MEMBER" as const, id: user.id };
   }
   private gate(ai = false) {
     return this.service.handle(() => requireCnCardiovascular(this.db, ai));
+  }
+  @Get("ecg-interpretation")
+  @Header("Cache-Control", "no-store")
+  async ecgInterpretationNotice() {
+    await this.gate(true);
+    return this.content.ecgInterpretationNotice();
+  }
+  @Post("ecg-interpretation")
+  @Header("Cache-Control", "no-store")
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  async ecgInterpretation(@CurrentUser() user: AuthenticatedUser, @Body() body: unknown) {
+    await this.gate(true);
+    return this.content.interpretEcg(user.id, body, () => this.gate(true));
   }
   @Get("status")
   @Header("Cache-Control", "no-store")

@@ -1,11 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { IntegrationState } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { PrismaService } from "../common/prisma.service";
 import { env } from "../common/environment";
 import { isUuid, safeObject } from "../common/crypto";
@@ -18,9 +20,13 @@ import { globalLegalBundle } from "../auth/global-legal";
 import { renderSayRingLegalPage } from "./say-ring-legal-page";
 import { contentProduct, contentProductFilter } from "./content-product";
 import { assertSayRingModuleVisible } from "../common/say-ring-module-visibility";
+import { businessWritesPaused } from "@saydian/app-contracts";
+import { healthScreenQwenEndpoint } from "@saydian/health-domain";
+import { ECG_AI_NOTICE, ECG_AI_DISCLOSURE, ECG_AI_LIMITATION, ECG_AI_PROMPT, ecgNoticeVersion, parseEcgInput, parseEcgReply } from "./ecg-interpretation";
 
 @Injectable()
 export class ContentService {
+  private readonly ecgInFlight = new Set<string>();
   private readonly logger = new Logger(ContentService.name);
   constructor(
     private readonly prisma: PrismaService,
@@ -233,6 +239,51 @@ export class ContentService {
     return callChatProvider(content, settings, locale, (failure) =>
       this.logger.warn(failure),
     );
+  }
+
+  private async ecgSettings() {
+    const settings = await this.aiSettings();
+    if (!healthScreenQwenEndpoint(settings.baseUrl) || !/^qwen[\w.-]{0,80}$/.test(settings.model)) {
+      throw new ServiceUnavailableException("心电 AI 解读尚未配置支持的千问模型");
+    }
+    return settings;
+  }
+
+  async ecgInterpretationNotice() {
+    const settings = await this.ecgSettings();
+    return {
+      noticeVersion: ecgNoticeVersion(settings.model, settings.baseUrl),
+      provider: "阿里云千问", model: settings.model,
+      disclosure: ECG_AI_DISCLOSURE, limitation: ECG_AI_LIMITATION,
+    };
+  }
+
+  async interpretEcg(userId: string, body: unknown, gate: () => Promise<unknown>) {
+    const input = parseEcgInput(body);
+    if (businessWritesPaused(process.env)) throw new ConflictException("当前暂停新增 AI 授权");
+    if (this.ecgInFlight.has(userId)) throw new ConflictException("本次心电解读正在进行，请稍候");
+    this.ecgInFlight.add(userId);
+    try {
+      const settings = await this.ecgSettings();
+      const noticeVersion = ecgNoticeVersion(settings.model, settings.baseUrl);
+      if (input.noticeVersion !== noticeVersion) throw new ConflictException("心电 AI 说明已更新，请重新阅读并授权");
+      await gate();
+      const now = new Date();
+      await this.prisma.consentRecord.create({
+        data: { userId, documentType: ECG_AI_NOTICE, version: `${noticeVersion}:${randomUUID()}`, source: "saydian-app-cn:ecg:per-request", acceptedAt: now },
+      });
+      // No patient identifiers, raw record, request body or provider reply is persisted/logged.
+      await gate();
+      if (businessWritesPaused(process.env)) throw new ConflictException("当前暂停新增 AI 分析");
+      const current = await this.ecgSettings();
+      if (ecgNoticeVersion(current.model, current.baseUrl) !== noticeVersion) throw new ConflictException("模型配置已变化，请重新授权");
+      const raw = await callChatProvider(JSON.stringify(input.payload), current, "zh-Hans", failure => this.logger.warn(failure), { systemPrompt: ECG_AI_PROMPT, maxTokens: 900, temperature: 0.1, timeoutMs: 50_000 });
+      const result = parseEcgReply(raw);
+      await gate();
+      const latest = await this.ecgSettings();
+      if (ecgNoticeVersion(latest.model, latest.baseUrl) !== noticeVersion) throw new ConflictException("模型配置已变化，请重新授权");
+      return { ...result, provider: "阿里云千问", model: current.model, generatedAt: new Date().toISOString(), noticeVersion, limitation: ECG_AI_LIMITATION };
+    } finally { this.ecgInFlight.delete(userId); }
   }
 
   private async aiSettings() {
