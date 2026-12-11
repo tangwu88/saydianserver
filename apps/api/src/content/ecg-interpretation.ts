@@ -4,11 +4,11 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 
-export const ECG_AI_NOTICE = "cn-ecg-waveform-20261211-v1";
+export const ECG_AI_NOTICE = "cn-ecg-waveform-20261211-v2";
 export const ECG_AI_LIMITATION =
   "这是通用 AI 对有限波形摘要的辅助解读，不是完整心电判读或医疗诊断，不能推算设备缺失的疾病风险、精神压力或疲劳指数。如有不适请及时就医。";
 export const ECG_AI_DISCLOSURE =
-  "仅在您本次同意后，将本次已校准心电波形的有限采样摘要、采样率、时长及已取得的测量指标发送给阿里云千问模型，用于波形与测量背景的辅助说明。不发送姓名、手机号、邮箱、设备地址、记录编号或测量日期。摘要不能替代完整波形。应用服务端不保存波形请求和模型回复，保留本次授权审计；供应商按其服务规则处理请求。结果保存在当前页面，离开后可重新主动申请。本次授权不包含疾病风险评分，也不授权其他 AI 功能。";
+  "您主动开启后，本设备会在您打开有可用波形的心电记录时，将该记录已校准波形的有限采样摘要、采样率、时长及已取得的测量指标发送给阿里云千问模型，用于波形与测量背景的辅助说明。不发送姓名、手机号、邮箱、设备地址、记录编号或测量日期。摘要不能替代完整波形。应用服务端不保存波形请求和模型回复，仅保留授权使用审计；供应商按其服务规则处理请求。结果按当前账号加密保存在手机，再次打开优先展示已有结果。您可在心电详情关闭自动解读并撤回授权，也可清除该记录的本地解读。更换账号或说明、供应商、模型发生变化后需重新确认。本授权不包含疾病风险评分，也不授权其他 AI 功能。";
 export const ECG_AI_PROMPT = `你是心电采集说明助手。输入仅为设备校准后的有限原始采样摘要，不是完整心电图，不具备临床诊断能力。只能说明波形摘要的连续性、采样限制和已提供测量指标的用途；不能计算心率或HRV，不能判断健康、正常或异常，不能给任何诊断、疾病、风险、压力、疲劳分数或概率。不能补全缺失数据。不要在输出文本中使用任何数字、百分比、诊断或疾病名称。中文输出严格JSON，只有summary(字符串)、signalNotes(最多3条字符串)、measurementNotes(最多3条字符串)、suggestions(最多3条字符串)。每项简短，不使用Markdown、HTML或链接。建议只涉及静止佩戴、接触电极、查看原始报告和向医生咨询。`;
 const metricBounds: Record<string, [number, number]> = {
   heartRate: [20, 250],
@@ -126,7 +126,10 @@ export function parseEcgReply(raw: string) {
     });
   let row: Record<string, unknown>;
   try {
-    row = JSON.parse(raw);
+    // Accept a whole JSON code block, not arbitrary embedded JSON or repairs.
+    const trimmed = raw.trim();
+    const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/i.exec(trimmed);
+    row = JSON.parse(fenced ? fenced[1]! : trimmed);
   } catch {
     throw invalid();
   }
@@ -143,12 +146,16 @@ export function parseEcgReply(raw: string) {
   )
     throw invalid();
   function text(value: unknown): string {
+    const claims = typeof value === "string" ? value
+      .replace(/不能替代(?:医生|专业医生|专业医疗|医疗)?(?:的)?(?:诊断|判读)/g, "")
+      .replace(/不(?:是|构成|提供)(?:医疗)?诊断/g, "")
+      .replace(/不能(?:评估|计算|推算)(?:疾病)?风险(?:或概率|和概率)?/g, "") : value;
     if (
       typeof value !== "string" ||
       !value.trim() ||
       value.length > 300 ||
       /[0-9０-９%％<>]|https?:|正常|异常|诊断|心肌炎|冠心病|心律失常|血管硬化|风险|概率|评分|心梗|房颤|压力指数|疲劳指数|normal|abnormal|diagnos|risk|score|disease|percent|probab|fibrillat|infarct|myocard|coronary|arteriosclero/i.test(
-        value,
+        claims as string,
       )
     )
       throw invalid();

@@ -255,6 +255,7 @@ export class ContentService {
       noticeVersion: ecgNoticeVersion(settings.model, settings.baseUrl),
       provider: "阿里云千问", model: settings.model,
       disclosure: ECG_AI_DISCLOSURE, limitation: ECG_AI_LIMITATION,
+      rememberConsentSupported: true,
     };
   }
 
@@ -270,7 +271,7 @@ export class ContentService {
       await gate();
       const now = new Date();
       await this.prisma.consentRecord.create({
-        data: { userId, documentType: ECG_AI_NOTICE, version: `${noticeVersion}:${randomUUID()}`, source: "saydian-app-cn:ecg:per-request", acceptedAt: now },
+        data: { userId, documentType: ECG_AI_NOTICE, version: `${noticeVersion}:${randomUUID()}`, source: "saydian-app-cn:ecg:confirmed-use", acceptedAt: now },
       });
       // No patient identifiers, raw record, request body or provider reply is persisted/logged.
       await gate();

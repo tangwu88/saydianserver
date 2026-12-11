@@ -56,6 +56,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("CN ECG explicit, bounded interpretation", () => {
+  it("accepts scoped non-diagnostic limitations and a whole JSON code fence", () => {
+    const limited = { ...answer, summary: "摘要不能替代医疗诊断，也不能评估疾病风险。" };
+    expect(parseEcgReply(JSON.stringify(limited))).toEqual(limited);
+    expect(parseEcgReply("```json\n" + JSON.stringify(limited) + "\n```")).toEqual(limited);
+  });
+  it("disclaimers never exempt an unsupported positive claim or embedded object", () => {
+    for (const summary of ["不是医疗诊断，心肌炎风险低", "不能评估风险，波形正常", "不能替代医疗诊断，风险为20%"])
+      expect(() => parseEcgReply(JSON.stringify({ ...answer, summary }))).toThrow();
+    expect(() => parseEcgReply("说明：" + JSON.stringify(answer))).toThrow();
+  });
+  it("announces remembered scope only in a new provider-bound version", async () => {
+    const h = fixture(), notice = await h.service.ecgInterpretationNotice();
+    expect(notice.rememberConsentSupported).toBe(true);
+    expect(notice.noticeVersion).toMatch(/^cn-ecg-waveform-20261211-v2-/);
+    expect(notice.disclosure).toContain("撤回授权");
+    expect(notice.disclosure).toContain("加密保存在手机");
+    await expect(h.service.interpretEcg("user", { ...input, noticeVersion: notice.noticeVersion.replace("-v2-", "-v1-") }, h.gate)).rejects.toThrow();
+    expect(h.fetcher).not.toHaveBeenCalled();
+  });
   it("sends only numeric preview after versioned consent and keeps audit only", async () => {
     const h = fixture(),
       notice = await h.service.ecgInterpretationNotice();
