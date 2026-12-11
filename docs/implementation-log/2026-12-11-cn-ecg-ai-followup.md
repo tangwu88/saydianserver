@@ -29,3 +29,11 @@ Start-Change基线5822158176a08ae9c26d6bc78bfe96db067f202e，main/origin一致�
 - 2026-12-11T06:38:55.6128038Z：pnpm.cmd test，退出码 0。
 
 - 2026-12-11T06:39:41.7751728Z：pnpm.cmd build，退出码 0。
+
+## 发布与交付续验
+
+- 源码提交d0a5252a522a8be0400bd1f450132ca91c8335dc，原Publish-Change已完成所有根级检查，仅末尾Git push因凭据选择停留。核验本机`git push origin main`父进程及后代后停止，提交完整保留；给Git同账号username提示、禁交互后5秒推送成功，未修改全局凭据，也未停止服务器进程。
+- 云端CI 48730437616完整成功，verify、数据库隔离/HTTP/真实镜像及auto-deploy/deploy全部success，国际版任务skipped。双`/health/ready`及`/global/health/ready`在启用证书校验的PowerShell请求中均读回d0a5252，匿名心电接口401。部署日志只提取固定阶段标识，未输出签名下载URL、密钥或原始日志正文。
+- 本机Python/OpenSSL两次readiness探测报证书链过期，未关闭验证；改用Windows证书栈且显式`-SkipCertificateCheck:$false`正常读回双版本。该本地验证差异不记为线上宕机或关闭TLS校验。
+- 直接编辑生成的API说明被生成器恢复，已定位真正源`tools/api-notes.mjs`，补记v2持续范围/可撤回、rememberConsentSupported及明确使用审计，重新生成API目录/文档/contracts。695条文档检查、76个消费路由检查、diff检查通过。本轮根级类型/测试/构建及工具门禁已通过；本续提交仅文档生成源/说明生成件与交付记录，不改已通过CI并上线的业务运行时，不再触发第二次生产发布。
+- 客户端1093源码6715c871已推；1996全量/877 UTC/166 Android原生、0静态问题及正式签名/双ARM/16KB/隐私门禁通过。手机USB断开，安装等待用户重连，真实AI返回及测量视口居中尚未验收。未替用户确认新的记住范围授权，未将真实心电发送给模型。
