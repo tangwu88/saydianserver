@@ -3,7 +3,7 @@
   <view class="mobile-brand"><image :src="brandLogo" mode="aspectFit" /><text>赛电商城</text><button @click="go('/pages/search/index')">搜索</button></view>
   <!-- #ifdef MP-WEIXIN --><view class="home-share-tools"><button open-type="share">分享商城</button><button :disabled="sharing" @click="copyHomeLink">复制小程序链接</button></view><!-- #endif -->
   <view class="page home-page"><view class="container">
-    <view class="shop-intro"><view><text class="shop-heading">赛电商城</text></view><button class="guide-link" @click="openOfficial(officialSupport.compare)">型号对比 <UniIcons type="arrow-up" size="16" /></button></view>
+    <view class="shop-intro"><view><h1 class="shop-heading">赛电商城</h1></view><button class="guide-link" @click="openOfficial(officialSupport.compare)">型号对比 <UniIcons type="arrow-up" size="16" /></button></view>
     <button class="home-search" @click="go('/pages/search/index')"><UniIcons type="search" size="21"/><text class="search-placeholder">搜索型号、商品或配件</text><text class="search-action">搜索</text></button>
     <!-- #ifdef H5 --><AppDownload /><!-- #endif -->
     <view v-if="notice" class="store-notice">{{ notice }}</view>
@@ -16,7 +16,7 @@
     <view v-if="state.referral" class="referral-line">专属服务 · {{ state.referral.name }}</view>
     <view class="catalog-layout">
       <view class="catalog-side" role="navigation" aria-label="商品分类"><button v-for="item in catalogKinds" :key="item.id" class="category-link" @click="browseKind(item.id)"><view class="category-icon"><UniIcons :type="item.icon" size="23" /></view><text class="category-name">{{ item.name }}</text></button></view>
-      <view class="catalog-main"><view class="section-title"><text>精选商品</text><button class="text-button" @click="category()">查看全部 →</button></view>
+      <view class="catalog-main"><view class="section-title"><text>精选商品</text><!-- #ifdef H5 --><a v-if="catalogHref()" class="catalog-anchor" :href="catalogHref()">商品目录</a><!-- #endif --><button class="text-button" @click="category()">查看全部 →</button></view>
         <view v-if="loading && !state.featured.length" class="empty">正在加载商品…</view>
         <view v-else-if="!state.featured.length && !error" class="empty">暂无上架商品</view>
         <view class="product-grid"><ProductCard v-for="(product,index) in state.featured" :priority="index < 2" :key="product.id" :product="product" @open="openProduct" @buy="product => openProduct(product.id)" /></view>
@@ -28,6 +28,9 @@
 </template>
 <script setup lang="ts">
 import UniIcons from "@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue";
+// #ifdef H5
+import { catalogHref } from "../../h5-catalog";
+// #endif
 import { catalogKinds } from "../../catalog-presentation";
 import { officialSupport, openOfficial } from "../../official-support";
 import { mallStorage } from "../../realm";
@@ -92,3 +95,5 @@ function openBanner(banner: any) {
 .shop-intro{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:24px 0}.eyebrow{display:block;color:var(--green);font-size:11px;letter-spacing:2px;font-weight:700}.shop-heading{display:block;font-size:29px;line-height:1.35;letter-spacing:-1px;font-weight:750;margin-top:12px}.guide-link{display:flex;align-items:center;gap:7px;flex:none;margin:0;padding:8px 0;background:transparent;font-size:13px;color:var(--green)}.guide-link::after{border:0}.home-search{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 22px;padding:12px 16px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:14px;line-height:1.4;min-height:50px}.search-action{color:var(--green);font-weight:700}.catalog-side{gap:10px}.category-link{display:flex;flex-direction:column;justify-content:center;flex:1;min-width:0;min-height:96px;gap:8px;border:0;box-shadow:none;background:#e9eee4;border-radius:14px;padding:12px 6px;font-size:12px}.category-icon{width:32px;height:32px;background:transparent;color:var(--green)}.category-name{font-weight:600}.section-title{font-size:24px;margin-top:25px}.shopping-help{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:0 12px}.shopping-help button{display:flex;align-items:center;text-align:left;gap:12px;padding:18px;margin:0;background:#f0f2e9;color:var(--green);border-radius:16px;line-height:1.5}.shopping-help button::after{border:0}.shopping-help button view{flex:1}.shopping-help b{font-size:15px;display:block}.shopping-help text{display:block;font-size:12px;margin-top:4px;color:var(--muted)}.mobile-brand{background:#fafbf6}.mobile-brand image{filter:brightness(0);width:100px}.mobile-brand>text{font-size:13px;font-weight:500}.mobile-brand button{display:none}@media(max-width:600px){.shop-intro{padding:14px 0 20px}.shop-heading{font-size:25px;max-width:260px}.guide-link{font-size:12px}.shopping-help{grid-template-columns:1fr}.category-link{min-height:86px;font-size:12px}}@media(min-width:900px){.home-search{max-width:600px}.shop-intro{padding:32px 0}.shop-heading{font-size:42px}.category-link{flex-direction:row;min-height:72px;font-size:15px}.shopping-help{padding:0}}
 </style>
 <style scoped>.search-placeholder{flex:1;min-width:0}.guide-link{white-space:nowrap}.shop-intro{align-items:flex-start}.section-title .text-button{background:transparent;border:0;line-height:1.5;min-height:44px}.section-title .text-button::after{border:0}.home-search{justify-content:flex-start}.home-search::after{border:0}</style>
+
+<style scoped>.catalog-anchor{margin-right:16px;color:var(--green);font-size:14px;text-underline-offset:.2em}.shop-heading{margin-bottom:0}</style>

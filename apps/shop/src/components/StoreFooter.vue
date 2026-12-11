@@ -4,7 +4,7 @@
       <view>
         <text class="footer-brand">SAYDIAN 赛电</text>
       </view>
-      <view class="footer-links"><button @click="openOfficial(officialSupport.wecomUrl)">在线客服</button><button @click="callSupport">{{ officialSupport.phoneLabel }}</button><button @click="openOfficial(officialSupport.home)">赛电官网</button><button @click="openOfficial(officialSupport.authenticity)">正品核验</button>
+      <view class="footer-links"><!-- #ifdef H5 --><a v-if="catalogHref()" :href="catalogHref()">商品目录</a><!-- #endif --><button @click="openOfficial(officialSupport.wecomUrl)">在线客服</button><button @click="callSupport">{{ officialSupport.phoneLabel }}</button><button @click="openOfficial(officialSupport.home)">赛电官网</button><button @click="openOfficial(officialSupport.authenticity)">正品核验</button>
         <text @click="open('/pages/help/index')">帮助中心</text>
         <text @click="open('/pages/help/index?section=service')">售后服务</text>
         <text @click="open('/pages/help/index?section=privacy')">隐私政策</text>
@@ -15,6 +15,9 @@
 </template>
 
 <script setup lang="ts">
+// #ifdef H5
+import { catalogHref } from "../h5-catalog";
+// #endif
 import { officialSupport, openOfficial } from "../official-support";
 function callSupport() { uni.makePhoneCall({phoneNumber:officialSupport.phone}); }
 function open(url: string) {

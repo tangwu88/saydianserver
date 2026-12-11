@@ -25,7 +25,7 @@
       ><view class="product-info card"
         ><view class="tags"
           ><text v-for="tag in publicTags(product.tags)" :key="tag">{{ tag }}</text></view
-        ><text class="title">{{ isSizingSku(selectedSku) ? "戒指尺码测量工具" : productTitle(product) }}</text
+        ><h1 class="title">{{ isSizingSku(selectedSku) ? "戒指尺码测量工具" : productTitle(product) }}</h1
         ><text class="subtitle">{{
           mixedKinds ? selectedSku?.specification || "" : product.subtitle || ""
         }}</text

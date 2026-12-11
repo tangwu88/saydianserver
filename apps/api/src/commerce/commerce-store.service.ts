@@ -45,6 +45,8 @@ import { afterSaleEvidenceReferences } from "./commerce-evidence";
 import { cancelCommerceOrderInTransaction } from "./commerce-order-cancellation";
 import { markPaymentStockItems } from "./commerce-payment-stock";
 
+const publishedCatalog = { status: ProductStatus.PUBLISHED, localArchived: false } as const;
+
 type CreateOrderInput = {
   addressId: string;
   items: Array<{ skuId: string; quantity: number }>;
@@ -132,6 +134,24 @@ export class CommerceStoreService {
     };
   }
 
+  catalogCategories() {
+    return this.prisma.commerceCategory.findMany({
+      where: { enabled: true, products: { some: publishedCatalog } },
+      select: { id: true, name: true },
+      orderBy: [{ sort: "desc" }, { id: "asc" }],
+    });
+  }
+
+  catalogSitemapCount() {
+    return this.prisma.commerceProduct.count({ where: publishedCatalog });
+  }
+
+  catalogSitemapIds(skip: number, take: number) {
+    return this.prisma.commerceProduct.findMany({
+      where: publishedCatalog, select: { id: true }, orderBy: { id: "asc" }, skip, take,
+    });
+  }
+
   async listProducts(input: {
     keyword?: string;
     categoryId?: string;
@@ -142,8 +162,7 @@ export class CommerceStoreService {
     const page = finiteInteger(input.page, 1, 1, 10_000);
     const pageSize = finiteInteger(input.pageSize, 20, 1, 60);
     const where: Prisma.CommerceProductWhereInput = {
-      status: ProductStatus.PUBLISHED,
-      localArchived: false,
+      ...publishedCatalog,
       ...(input.categoryId ? { categoryId: input.categoryId } : {}),
       ...(input.keyword
         ? {
@@ -184,7 +203,7 @@ export class CommerceStoreService {
 
   async product(id: string, userId?: string) {
     const row = await this.prisma.commerceProduct.findFirst({
-      where: { id, status: ProductStatus.PUBLISHED, localArchived: false },
+      where: { id, ...publishedCatalog },
       include: {
         skus: { where: { enabled: true }, orderBy: { salePriceCents: "asc" } },
         category: true,

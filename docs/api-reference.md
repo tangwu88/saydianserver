@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **688 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **693 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -179,6 +179,16 @@
 | `GET /api/saidian-mall/v1/partner/status` | 当前会员合作申请与账户状态 | member | 已验证商城会员会话 | {partner,application}；仅该会员数据 | 主库；会员绑定独立于推广归属 |
 | `POST /api/saidian-mall/v1/partner/applications` | 会员提交合作申请 | member | {name,contactName,mobile,region,description,idempotencyKey} | 申请；同一会员仅一个待审核或通过申请，重试不重复 | 已验证会员；总管理员审核 |
 | `POST /api/saidian-mall/v1/partner/login-ticket` | 商城会员进入合作平台 | member | {codeChallenge}；浏览器S256 PKCE摘要，已验证商城会话 | {ticket,expiresAt}；哈希存储，120秒一次性凭证 | 已审核或人工明确绑定的启用账户；不按手机号或姓名猜测身份 |
+
+## 中国商城公开商品页面（5）
+
+| 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
+| --- | --- | --- | --- | --- | --- |
+| `GET /global/saidian-mall/catalog` | 中国站公开商品目录 | public | query:page?；可选正整数 page | HTML 商品列表与分页链接 | 已上架、未归档的商品 |
+| `GET /global/saidian-mall/catalog/category/:id` | 中国站商品分类展示页 | public | path:id，query:page?；path:id 分类 UUID，可选 page | HTML 分类商品列表 | 公开且包含在售商品的分类 |
+| `GET /global/saidian-mall/catalog/product/:id` | 中国站公开商品规格与价格 | public | path:id；path:id 商品 UUID | HTML 商品资料、启用规格及售价 | 按商城公开商品与市场配置读取 |
+| `GET /global/saidian-mall/catalog/sitemap.xml` | 中国站商城网站地图 | public | query:page?；大目录按 page 分片 | XML 公开分类与商品链接 | 已上架、未归档的商品 |
+| `GET /robots.txt` | 中国站商城抓取说明 | public | 无参数 | 文本，包含商品网站地图地址 | 中国站 |
 
 ## 礼品卡独立查询（4）
 

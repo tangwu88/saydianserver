@@ -15,6 +15,11 @@ const legal = "{documentType,version,title,contentHtml,active,publishedAt?}；�
 const healthBatch = "HealthBatch：JSON {records:[...]}，1–200 条；Idempotency-Key 8–160 字符必填；source可选origin/measurementSource/rawVersion原样独立存储；版本化日汇总另带aggregation:{kind:daily_summary,localDate:YYYY-MM-DD}和source.deviceId；详细记录结构见调用手册";
 const batchResult = "{acceptedIds,rejected:[{id,code,message}],nextCursor}；HTTP 成功不代表全部记录接收";
 export const notes = {
+  "CatalogPagesController.catalog": entry("中国站公开商品目录", "可选正整数 page", "HTML 商品列表与分页链接", "已上架、未归档的商品"),
+  "CatalogPagesController.category": entry("中国站商品分类展示页", "path:id 分类 UUID，可选 page", "HTML 分类商品列表", "公开且包含在售商品的分类"),
+  "CatalogPagesController.product": entry("中国站公开商品规格与价格", "path:id 商品 UUID", "HTML 商品资料、启用规格及售价", "按商城公开商品与市场配置读取"),
+  "CatalogPagesController.sitemap": entry("中国站商城网站地图", "大目录按 page 分片", "XML 公开分类与商品链接", "已上架、未归档的商品"),
+  "MallRobotsController.robots": entry("中国站商城抓取说明", "无参数", "文本，包含商品网站地图地址", "中国站"),
   "CnCycleController.changes": entry("读取本APP周期增量", "owner哈希、cursor非负整数、schemaVersion=2；Bearer会员", "{rows,cursor,epoch,schemaVersion}；无缓存", "仅CN独立CnCycle表；同账号其他APP周期记录、设置与授权不变；用户鉴权和owner双校验"),
   "CnCycleController.sync": entry("同步本APP周期记录", "ownerHash、epoch、offsetMinutes、schemaVersion=2、rows每批至多40项；逐条mutationId和baseRevision", "{results,sequence}；重复请求回执、冲突及删除代次检查", "仅CN独立CnCycle表；同账号其他APP周期记录、设置与授权不变；用户鉴权和owner双校验"),
   "CnCycleController.prediction": entry("计算本APP周期参考", "owner、offsetMinutes；仅参考，不确认排卵或用于避孕", "基于本APP周期记录的预测快照", "仅CN独立CnCycle表；同账号其他APP周期记录、设置与授权不变；用户鉴权和owner双校验"),

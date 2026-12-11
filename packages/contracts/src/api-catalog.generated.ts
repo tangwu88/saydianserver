@@ -13729,6 +13729,232 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "CatalogPagesController.catalog",
+      "method": "GET",
+      "path": "/global/saidian-mall/catalog",
+      "auth": "public",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "page",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "envelope": "raw-or-legacy",
+      "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+      "summary": "中国站公开商品目录",
+      "request": "可选正整数 page",
+      "response": "HTML 商品列表与分页链接",
+      "dependency": "已上架、未归档的商品",
+      "successStatus": 200,
+      "contract": {
+        "status": "request-reviewed",
+        "requestSchema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,4}$"
+            }
+          },
+          "required": [],
+          "additionalProperties": true
+        },
+        "requestExample": {},
+        "responseSchema": {
+          "type": "string"
+        },
+        "responseExample": "<!doctype html>…",
+        "contentType": "text/html",
+        "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+        "note": "请求字段和最小响应形状已由源码复核；示例为合成测试数据，不代表生产调用成功或字段级真机验收。"
+      }
+    },
+    {
+      "key": "CatalogPagesController.category",
+      "method": "GET",
+      "path": "/global/saidian-mall/catalog/category/:id",
+      "auth": "public",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "in": "query",
+          "name": "page",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "envelope": "raw-or-legacy",
+      "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+      "summary": "中国站商品分类展示页",
+      "request": "path:id 分类 UUID，可选 page",
+      "response": "HTML 分类商品列表",
+      "dependency": "公开且包含在售商品的分类",
+      "successStatus": 200,
+      "contract": {
+        "status": "request-reviewed",
+        "requestSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "page": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,4}$"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": true
+        },
+        "requestExample": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "responseSchema": {
+          "type": "string"
+        },
+        "responseExample": "<!doctype html>…",
+        "contentType": "text/html",
+        "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+        "note": "请求字段和最小响应形状已由源码复核；示例为合成测试数据，不代表生产调用成功或字段级真机验收。"
+      }
+    },
+    {
+      "key": "CatalogPagesController.product",
+      "method": "GET",
+      "path": "/global/saidian-mall/catalog/product/:id",
+      "auth": "public",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "raw-or-legacy",
+      "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+      "summary": "中国站公开商品规格与价格",
+      "request": "path:id 商品 UUID",
+      "response": "HTML 商品资料、启用规格及售价",
+      "dependency": "按商城公开商品与市场配置读取",
+      "successStatus": 200,
+      "contract": {
+        "status": "request-reviewed",
+        "requestSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": true
+        },
+        "requestExample": {
+          "id": "00000000-0000-4000-8000-000000000001"
+        },
+        "responseSchema": {
+          "type": "string"
+        },
+        "responseExample": "<!doctype html>…",
+        "contentType": "text/html",
+        "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+        "note": "请求字段和最小响应形状已由源码复核；示例为合成测试数据，不代表生产调用成功或字段级真机验收。"
+      }
+    },
+    {
+      "key": "CatalogPagesController.sitemap",
+      "method": "GET",
+      "path": "/global/saidian-mall/catalog/sitemap.xml",
+      "auth": "public",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "page",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "envelope": "raw-or-legacy",
+      "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+      "summary": "中国站商城网站地图",
+      "request": "大目录按 page 分片",
+      "response": "XML 公开分类与商品链接",
+      "dependency": "已上架、未归档的商品",
+      "successStatus": 200,
+      "contract": {
+        "status": "request-reviewed",
+        "requestSchema": {
+          "type": "object",
+          "properties": {
+            "page": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,4}$"
+            }
+          },
+          "required": [],
+          "additionalProperties": true
+        },
+        "requestExample": {},
+        "responseSchema": {
+          "type": "string"
+        },
+        "responseExample": "<urlset>…</urlset>",
+        "contentType": "application/xml",
+        "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+        "note": "请求字段和最小响应形状已由源码复核；示例为合成测试数据，不代表生产调用成功或字段级真机验收。"
+      }
+    },
+    {
+      "key": "MallRobotsController.robots",
+      "method": "GET",
+      "path": "/robots.txt",
+      "auth": "public",
+      "roles": [],
+      "parameters": [],
+      "envelope": "raw-or-legacy",
+      "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+      "summary": "中国站商城抓取说明",
+      "request": "无参数",
+      "response": "文本，包含商品网站地图地址",
+      "dependency": "中国站",
+      "successStatus": 200,
+      "contract": {
+        "status": "request-reviewed",
+        "requestSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": true
+        },
+        "requestExample": {},
+        "responseSchema": {
+          "type": "string"
+        },
+        "responseExample": "User-agent: *",
+        "contentType": "text/plain",
+        "source": "apps/api/src/commerce/catalog-pages.controller.ts",
+        "note": "请求字段和最小响应形状已由源码复核；示例为合成测试数据，不代表生产调用成功或字段级真机验收。"
+      }
+    },
+    {
       "key": "CommerceCompatibilityController.loginPassword",
       "method": "POST",
       "path": "/api/saidian-mall/v1/auth/password/login",

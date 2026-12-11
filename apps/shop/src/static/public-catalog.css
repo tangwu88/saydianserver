@@ -1,0 +1,234 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f7f8f4;
+  color: #162b24;
+  font:
+    16px/1.65 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+}
+a {
+  color: #245d47;
+  text-underline-offset: 0.2em;
+}
+a:focus-visible {
+  outline: 3px solid #245d47;
+  outline-offset: 3px;
+}
+header {
+  background: #fff;
+  border-bottom: 1px solid #dce3dc;
+}
+.bar,
+main,
+footer {
+  max-width: 1120px;
+  margin: auto;
+  padding: 0 clamp(16px, 4vw, 44px);
+}
+.bar,
+header nav,
+.actions,
+.categories,
+.paging,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+}
+.bar {
+  min-height: 64px;
+  justify-content: space-between;
+}
+.brand img {
+  display: block;
+  object-fit: contain;
+}
+.skip {
+  position: absolute;
+  top: -5rem;
+  background: white;
+  padding: 0.6rem;
+  z-index: 2;
+}
+.skip:focus {
+  top: 0;
+}
+.crumbs {
+  font-size: 0.85rem;
+  color: #53645c;
+  margin: 22px 0;
+  overflow-wrap: anywhere;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(1.7rem, 4vw, 2.8rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 1.35rem;
+}
+.lead {
+  color: #4b5c53;
+  margin: 12px 0 20px;
+  max-width: 66ch;
+}
+.categories {
+  gap: 8px;
+  margin: 20px 0;
+}
+.categories a,
+.buy {
+  padding: 0.48rem 1rem;
+  border: 1px solid #c9d8cb;
+  border-radius: 2rem;
+  text-decoration: none;
+}
+.categories a[aria-current],
+.buy {
+  color: white;
+  background: #245d47;
+  border-color: #245d47;
+}
+.grid {
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 18px;
+}
+.grid li,
+.product,
+section {
+  background: #fff;
+  border: 1px solid #dce3dc;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.card {
+  display: block;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  padding: 14px;
+}
+.card:hover h2,
+.card:focus-visible h2 {
+  text-decoration: underline;
+}
+.card img,
+.cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #f7f8f4;
+  border-radius: 10px;
+}
+.card h2 {
+  font-size: 1.03rem;
+  line-height: 1.4;
+  margin: 10px 0 4px;
+}
+.card p {
+  color: #245d47;
+}
+.product {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 4vw, 42px);
+  padding: clamp(16px, 4vw, 36px);
+}
+.product > div {
+  min-width: 0;
+}
+.variant-price {
+  margin: 1rem 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.variant-price span {
+  margin-right: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.cover {
+  max-width: 38%;
+}
+section {
+  margin: 18px 0;
+  padding: clamp(16px, 3vw, 30px);
+}
+section h2 {
+  margin-bottom: 12px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  text-align: left;
+  padding: 10px 4px;
+  border-bottom: 1px solid #e3e8e0;
+}
+thead {
+  color: #506357;
+}
+tbody th {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.details {
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+.paging {
+  margin: 22px 0;
+}
+footer {
+  padding-top: 24px;
+  padding-bottom: 30px;
+  margin-top: 32px;
+  border-top: 1px solid #dce3dc;
+  font-size: 0.92rem;
+}
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .card {
+    padding: 10px;
+  }
+  .product {
+    display: block;
+  }
+  .cover {
+    max-width: 70%;
+    display: block;
+    margin: 0 auto 20px;
+  }
+  .bar {
+    gap: 8px;
+  }
+  .bar nav {
+    font-size: 0.9rem;
+    gap: 12px;
+  }
+  .card h2 {
+    font-size: 0.93rem;
+  }
+}
