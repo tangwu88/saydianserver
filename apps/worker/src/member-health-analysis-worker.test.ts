@@ -3,6 +3,7 @@ import { FRAMINGHAM_BMI, type CardiovascularRisk } from "@saydian/app-contracts"
 import { CARDIOVASCULAR_RISK_EVIDENCE, ScreenAccumulator, screenPeriod } from "@saydian/health-domain";
 import {
   analysisProviderFacts,
+  cardiovascularPrompt,
   cardiovascularProviderFacts,
   validateAnalysisContent,
 } from "./member-health-analysis-worker";
@@ -97,6 +98,44 @@ describe("member health analysis provider boundary", () => {
   });
   it("accepts typed evidence-linked content", () =>
     expect(validateAnalysisContent(content, facts)).toEqual(content));
+  const assessment = {
+    summary: "本次评估可作为后续对照的起点",
+    insight: "采用的是自行录入的参考血压",
+    suggestion: "下次记录时请一并记下测量时间",
+  };
+  const key = CARDIOVASCULAR_RISK_EVIDENCE;
+  const empty = { ...facts, series: [], coverageDays: 0 };
+  it.each([7, 30, 90] as const)("binds an assessment-only %i-day report to its one explicit source", (days) => {
+    const snapshot = { ...empty, period: screenPeriod(days, "Asia/Shanghai", now) };
+    const prompt = cardiovascularPrompt(snapshot, risk);
+    expect(prompt).toContain(JSON.stringify(key));
+    expect(prompt).not.toContain("private-");
+    expect(validateAnalysisContent({ [key]: assessment }, snapshot, risk)).toMatchObject({
+      summary: [{ text: assessment.summary, evidence: [key] }],
+      insights: [{ key, text: assessment.insight, evidence: [key] }],
+      suggestions: [{ text: assessment.suggestion, evidence: [key] }],
+    });
+  });
+  it("does not substitute a risk reference for a missing or unrelated citation", () => {
+    for (const input of [
+      { ...content, summary: [{ text: "本期没有趋势", evidence: [] }], insights: [] },
+      { heart_rate: assessment },
+      { [key]: assessment, score: 88 },
+      { [key]: { ...assessment, evidence: ["unknown"] } },
+      { [key]: { ...assessment, suggestion: "" } },
+      { [key]: { ...assessment, insight: "本期概率 5%" } },
+      { [key]: { ...assessment, suggestion: "请停药" } },
+      { [key]: { ...assessment, summary: "风险处于较低水平" } },
+      { [key]: { ...assessment, insight: "整体健康状况良好" } },
+      { [key]: { ...assessment, insight: "参考血压并非实际测量" } },
+    ]) expect(() => validateAnalysisContent(input, empty, risk)).toThrow();
+    const unavailable = { ...risk, status: "NEEDS_INPUT" as const };
+    expect(cardiovascularPrompt(facts, unavailable)).not.toContain(key);
+    expect(cardiovascularPrompt(facts, risk)).toContain("heart_rate");
+    expect(() => validateAnalysisContent({ [key]: assessment }, facts, risk)).toThrow();
+    expect(() => validateAnalysisContent({ [key]: assessment }, empty, unavailable)).toThrow();
+    expect(() => validateAnalysisContent({ [key]: assessment }, empty)).toThrow();
+  });
   it("keeps uric acid and individual lipid statistics separate without filling absent panel values", () => {
     const aggregate = new ScreenAccumulator(
       screenPeriod(30, "Asia/Shanghai", now),

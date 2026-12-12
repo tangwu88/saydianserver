@@ -87,13 +87,13 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       suggestions: [{ text: "继续按说明记录", evidence: ["heart_rate"] }],
       limitations: ["AI生成的健康管理参考，不用于临床诊断"],
     };
-    const response = () =>
+    const response = (content: unknown = answer) =>
       new Response(
         JSON.stringify({
           choices: [
             {
               finish_reason: "stop",
-              message: { content: JSON.stringify(answer) },
+              message: { content: JSON.stringify(content) },
             },
           ],
         }),
@@ -325,6 +325,70 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
       expect(await db.reportCreditLedger.count({
         where: { idempotencyKey: `member-analysis-restore:${disabled}` },
       })).toBe(1);
+    });
+    it("retries a risk-only report and charges once", async () => {
+      await db.appSetting.upsert({
+        where: { key: CARDIOVASCULAR_SETTING },
+        create: { key: CARDIOVASCULAR_SETTING, value: { enabled: true } },
+        update: { value: { enabled: true } },
+      });
+      const empty = new ScreenAccumulator(facts.period).finish(null, null, {
+        age: 40,
+        gender: "FEMALE",
+      });
+      expect(empty).toMatchObject({ period: { days: 7 }, series: [], coverageDays: 0 });
+      expect(risk.status).toBe("READY");
+      const key = CARDIOVASCULAR_RISK_EVIDENCE;
+      const id = await enqueue(true);
+      await db.memberHealthAnalysis.update({
+        where: { id },
+        data: {
+          actorType: "MEMBER",
+          actorId: userId,
+          inputDigest: empty.dataDigest,
+          facts: empty as unknown as Prisma.InputJsonValue,
+          evidenceIndex: [{ key, label: "Framingham 风险评估" }],
+        },
+      });
+      const summary = "本次评估基于已有的静息血压记录";
+      const insight = "近期测量记录不足，暂时无法比较变化";
+      const suggestion = "请继续在相同条件下记录血压";
+      fetchMock
+        .mockResolvedValueOnce(response({
+          summary: [{ text: summary, evidence: [] }],
+          insights: [],
+          suggestions: [{ text: suggestion, evidence: [key] }],
+          limitations: ["可用记录有限"],
+        }))
+        .mockResolvedValueOnce(response({ framingham_risk: { summary, insight, suggestion } }));
+
+      await outbox.runOnce();
+      const event = await db.outboxEvent.findFirstOrThrow({ where: { aggregateId: id } });
+      expect(event).toMatchObject({ status: "PENDING", attempts: 1 });
+      expect(await db.memberHealthAnalysis.findUniqueOrThrow({ where: { id } }))
+        .toMatchObject({ status: "QUEUED", generationAttempts: 1, content: null });
+      await db.outboxEvent.update({
+        where: { id: event.id },
+        data: { nextAttemptAt: new Date(0) },
+      });
+      await outbox.runOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const report = await db.memberHealthAnalysis.findUniqueOrThrow({ where: { id } });
+      expect(report).toMatchObject({
+        status: "READY",
+        generationAttempts: 2,
+        failureReason: null,
+        evidenceIndex: [{ key }],
+        content: {
+          summary: [{ text: summary, evidence: [key] }],
+          insights: [{ key, text: insight, evidence: [key] }],
+          suggestions: [{ text: suggestion, evidence: [key] }],
+        },
+      });
+      expect(await db.reportCreditLedger.findMany({
+        where: { memberHealthAnalysisId: id },
+        select: { type: true, delta: true },
+      })).toEqual([{ type: "CONSUME", delta: -1 }]);
     });
     it("rechecks ownership before calling the provider and refunds once", async () => {
       const id = await enqueue();
