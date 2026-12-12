@@ -27,15 +27,6 @@ export function globalLegalProduct(input: unknown): GlobalLegalProduct {
   throw globalError(400, "invalid_product", "Choose a supported product.");
 }
 
-export async function globalLegalReference(prisma: Pick<Prisma.TransactionClient, "globalLegalDocument">, documentType: string, localeInput: unknown) {
-  const preferred = globalLocale(localeInput);
-  const locales = preferred === "en" ? ["en"] : [preferred, "en"];
-  const rows = await prisma.globalLegalDocument.findMany({ where: { documentType, locale: { in: locales }, active: true, reviewed: true, publishedAt: { lte: new Date() } }, orderBy: { publishedAt: "desc" } });
-  const document = locales.map(locale => rows.find(row => row.locale === locale && row.contentHtml.trim())).find(Boolean);
-  if (!document) return null;
-  return { version: document.version, locale: document.locale, path: `/api/saydian-app/v2/content/legal/${encodeURIComponent(documentType)}?version=${encodeURIComponent(document.version)}&locale=${encodeURIComponent(document.locale)}` };
-}
-
 export async function globalLegalBundle(prisma: Pick<Prisma.TransactionClient, "globalLegalDocument">, localeInput: unknown, productInput?: unknown) {
   const product = globalLegalProduct(productInput);
   const documentTypes = documentTypesByProduct[product];

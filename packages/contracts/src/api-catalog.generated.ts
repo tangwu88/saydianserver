@@ -48939,12 +48939,19 @@ export const apiCatalog: ApiCatalog = {
       "path": "/api/saydian-app/v2/health/profile",
       "auth": "member",
       "roles": [],
-      "parameters": [],
+      "parameters": [
+        {
+          "in": "header",
+          "name": "accept-language",
+          "type": "string",
+          "optional": true
+        }
+      ],
       "envelope": "v2",
       "source": "apps/api/src/reports/health-reports.controller.ts",
       "summary": "会员健康档案",
-      "request": "无请求体；默认汇总近30天有效记录",
-      "response": "健康数据完整度、指标摘要、设备、预警数和分析同意状态；国际analysisConsent含availableVersion/document，均可为null",
+      "request": "默认汇总近 30 天有效记录。可用 Accept-Language 选择已发布的分析说明，缺少该语言文档时尝试账号语言和英文。",
+      "response": "返回健康数据完整度、指标摘要、设备、预警数和分析同意状态。analysisConsent 的 availableVersion 和 document 可以为空。",
       "dependency": "核心服务",
       "successStatus": 200,
       "contract": {
@@ -48970,13 +48977,19 @@ export const apiCatalog: ApiCatalog = {
           "name": "*",
           "type": "unknown",
           "optional": false
+        },
+        {
+          "in": "header",
+          "name": "accept-language",
+          "type": "string",
+          "optional": true
         }
       ],
       "envelope": "v2",
       "source": "apps/api/src/reports/health-reports.controller.ts",
       "summary": "设置健康AI分析单独同意",
-      "request": "{granted:boolean,version:string,locale?}；国际version必须匹配当前已审health_ai_analysis文档；撤回时granted=false",
-      "response": "同意或撤回状态；缺文档不授予，撤回后不能新生成AI报告",
+      "request": "包含 granted、version 和可选的 locale。未提供 locale 时按 Accept-Language、账号语言及英文查找说明。version 必须匹配当前已审核发布的说明。撤回使用 granted=false。",
+      "response": "返回同意或撤回状态。缺少已审核发布的说明时无法授予，撤回后不能生成新报告。",
       "dependency": "核心服务",
       "successStatus": 201,
       "contract": {

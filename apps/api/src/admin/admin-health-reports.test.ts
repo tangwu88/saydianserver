@@ -19,6 +19,7 @@ function harness(initialCredits = 1) {
     $executeRaw: vi.fn().mockResolvedValue(1),
     user: { findUnique: vi.fn().mockResolvedValue({ status: "ACTIVE", locale: "en" }) },
     healthProfile: { findUnique: vi.fn().mockResolvedValue({ analysisConsentedAt: new Date(), analysisConsentWithdrawn: null, analysisConsentVersion: "reviewed-test" }) },
+    consentRecord: { findUnique: vi.fn().mockResolvedValue(null) },
     globalLegalDocument: { findMany: vi.fn().mockResolvedValue([{ version: "reviewed-test", locale: "en", contentHtml: "Synthetic reviewed notice" }]) },
     healthRecord: { findMany: vi.fn().mockResolvedValue(records) },
     healthMembership: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null), aggregate: vi.fn().mockResolvedValue({ _sum: { remainingCredits: 0 } }) },

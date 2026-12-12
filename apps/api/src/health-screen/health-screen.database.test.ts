@@ -13,6 +13,9 @@ import { PrismaClient } from "@prisma/client";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import { MemberScreenLogin } from "./member-screen-login";
 import { HealthScreenService } from "./health-screen.service";
+import { HealthReportsController } from "../reports/health-reports.controller";
+import { HealthReportsService } from "../reports/health-reports.service";
+import { SleepReportsService } from "../reports/sleep-reports.service";
 import { PrismaService } from "../common/prisma.service";
 import type { IntegrationSecretsService } from "../common/integration-secrets.service";
 import {
@@ -1254,6 +1257,212 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         await db.appSetting.update({ where: { key: "cn_app_display" }, data: { value: { cardiovascularEnabled: false, hideAi: false } } });
         expect(await controller.status()).toEqual({enabled:false,aiEnabled:false});
         expect((await svc.load(userId,7,admin)).cardiovascularEnabled).toBe(true);
+      });
+
+      it("uses the app notice language through the authenticated profile and cardiovascular queue", async () => {
+        const member = await db.user.create({
+          data: {
+            locale: "en",
+            nickname: "Synthetic language regression",
+            weightKg: 70,
+            gender: "MALE",
+            birthday: new Date("1980-01-01"),
+            healthProfile: {
+              create: {
+                timezone: "Asia/Shanghai",
+                screenName: "Synthetic member",
+              },
+            },
+          },
+        });
+        const actor = { type: "MEMBER" as const, id: member.id };
+        const jti = randomUUID();
+        const session = await db.userSession.create({
+          data: {
+            userId: member.id,
+            accessJti: jti,
+            refreshTokenHash: randomUUID(),
+            expiresAt: new Date(Date.now() + 3600_000),
+          },
+        });
+        await db.healthRecord.createMany({
+          data: [1, 2, 3].map((day) => ({
+            userId: member.id,
+            clientRecordId: randomUUID(),
+            metric: "HEART_RATE",
+            observedAt: new Date(Date.now() - day * 86400_000),
+            timezoneOffsetMinutes: 480,
+            values: { bpm: 70 },
+            unit: "bpm",
+            quality: "VALID",
+            sourcePlatform: "qa",
+            sourceOrigin: "watch_history",
+            sourceModel: "SYNTHETIC",
+            sourceMetadata: { timeBasis: "sdk" },
+          })),
+        });
+        const creditId = randomUUID();
+        await db.reportCreditLedger.create({
+          data: {
+            userId: member.id,
+            type: "ADMIN_ADJUSTMENT",
+            delta: 1,
+            balanceAfter: 1,
+            sourceType: "qa",
+            sourceId: creditId,
+            idempotencyKey: creditId,
+          },
+        });
+        Reflect.defineMetadata(
+          "design:paramtypes",
+          [PrismaService],
+          UserAuthGuard,
+        );
+        Reflect.defineMetadata(
+          "design:paramtypes",
+          [HealthReportsService, SleepReportsService],
+          HealthReportsController,
+        );
+        const reports = new HealthReportsService(db as PrismaService);
+        @Module({
+          controllers: [HealthReportsController],
+          providers: [
+            UserAuthGuard,
+            { provide: PrismaService, useValue: db },
+            { provide: HealthReportsService, useValue: reports },
+            { provide: SleepReportsService, useValue: {} },
+          ],
+        })
+        class AppNoticeFixture {}
+        const app = await NestFactory.create(AppNoticeFixture, {
+          logger: false,
+        });
+        const legalKey = {
+          documentType: "health_ai_analysis",
+          version: tag,
+          locale: "zh-Hans",
+        };
+        let jobId: string | undefined;
+        try {
+          await app.listen(0, "127.0.0.1");
+          const port = (app.getHttpServer().address() as { port: number }).port;
+          const root = `http://127.0.0.1:${port}/api/saydian-app/v2/health/profile`;
+          const token = sign(
+            { sub: member.id, sid: session.id, jti, typ: "access" },
+            process.env.ACCESS_TOKEN_SECRET!,
+            {
+              issuer: authIssuer(),
+              audience: authAudience(),
+              expiresIn: "1h",
+            },
+          );
+          const headers = {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+            "Accept-Language": "zh-Hans",
+          };
+          const english = await fetch(root, {
+            headers: { ...headers, "Accept-Language": "en" },
+          });
+          expect(english.status).toBe(200);
+          expect((await english.json()).analysisConsent).toMatchObject({
+            document: null,
+            granted: false,
+          });
+          const chinese = await fetch(root, { headers });
+          expect(chinese.status).toBe(200);
+          expect((await chinese.json()).analysisConsent).toMatchObject({
+            document: {
+              version: tag,
+              locale: "zh-Hans",
+              path: expect.stringContaining("locale=zh-Hans"),
+            },
+            granted: false,
+          });
+          const before = await svc.cardiovascularRiskAge(
+            member.id,
+            { days: "7" },
+            actor,
+          );
+          expect(before.availability).toMatchObject({
+            canGenerate: false,
+            credits: 1,
+          });
+          const decide = (body: object) =>
+            fetch(`${root}/analysis-consent`, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(body),
+            });
+          expect(
+            (await decide({ granted: true, version: "obsolete" })).status,
+          ).toBe(409);
+          expect((await decide({ granted: true, version: tag })).status).toBe(
+            201,
+          );
+          expect(
+            await db.consentRecord.findFirst({ where: { userId: member.id } }),
+          ).toMatchObject({
+            source: "app_health_report:zh-Hans",
+            version: tag,
+          });
+          expect(await reports.eligibility(member.id)).toMatchObject({
+            consentRequired: false,
+          });
+          const after = await svc.cardiovascularRiskAge(
+            member.id,
+            { days: "7" },
+            actor,
+          );
+          expect(after.availability).toMatchObject({
+            canGenerate: true,
+            credits: 1,
+            reasons: [],
+          });
+          const job = await svc.generateCardiovascular(
+            member.id,
+            {
+              days: 7,
+              inputDigest: after.inputDigest,
+              requestKey: randomUUID(),
+            },
+            actor,
+          );
+          jobId = job.id;
+          expect(
+            await db.outboxEvent.count({ where: { aggregateId: job.id } }),
+          ).toBe(1);
+          expect(
+            await db.reportCreditLedger.count({
+              where: { memberHealthAnalysisId: job.id, type: "CONSUME" },
+            }),
+          ).toBe(1);
+          const legalWhere = { documentType_version_locale: legalKey };
+          await db.globalLegalDocument.update({
+            where: legalWhere,
+            data: { reviewed: false },
+          });
+          expect(await reports.eligibility(member.id)).toMatchObject({
+            consentRequired: true,
+          });
+          await db.globalLegalDocument.update({
+            where: legalWhere,
+            data: { reviewed: true },
+          });
+          expect((await decide({ granted: false })).status).toBe(201);
+          expect(await reports.eligibility(member.id)).toMatchObject({
+            consentRequired: true,
+          });
+        } finally {
+          await app.close();
+          await db.globalLegalDocument.update({
+            where: { documentType_version_locale: legalKey },
+            data: { reviewed: true },
+          });
+          if (jobId)
+            await db.outboxEvent.deleteMany({ where: { aggregateId: jobId } });
+          await db.user.delete({ where: { id: member.id } });
+        }
       });
 
       it("serves native self routes through a real member JWT without exposing administrator or foreign-member access", async () => {

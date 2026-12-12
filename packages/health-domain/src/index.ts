@@ -5,3 +5,4 @@ export * from "./references";
 export * from "./screen-profile";
 export * from "./cardiovascular";
 export * from "./cn-cardiovascular";
+export * from "./analysis-notice";

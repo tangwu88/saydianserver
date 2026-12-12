@@ -25,8 +25,15 @@ import { safeObject, sha256 } from "../common/crypto";
 import { existsSync } from "node:fs";
 import PDFDocument from "pdfkit";
 
+import {
+  HEALTH_ANALYSIS_NOTICE,
+  currentHealthAnalysisConsent,
+  findHealthAnalysisNotice,
+  healthAnalysisConsentSource,
+  healthAnalysisNoticeLocales,
+  type HealthAnalysisConsentProfile,
+} from "@saydian/health-domain";
 import { globalError } from "../auth/global-identity";
-import { globalLegalReference } from "../auth/global-legal";
 import { readSleepAnalysisConsent } from "./sleep-analysis-consent";
 import { reportVisuals } from "./report-visuals";
 import {
@@ -39,7 +46,6 @@ import { foldedHealthRecordPeriodWhere } from "../health/health-record-scope";
 const REPORT_WINDOW_DAYS = 30;
 const MINIMUM_DISTINCT_DAYS = 3;
 const REPORT_TEMPLATE_VERSION = "wellness-report-v2";
-const ANALYSIS_CONSENT_TYPE = "health_ai_analysis";
 type AdminReportOptions = {
   idempotencyKey: string;
   actorId: string;
@@ -56,9 +62,12 @@ type AdminReportOptions = {
 export class HealthReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async profile(userId: string): Promise<HealthProfileContract> {
+  async profile(
+    userId: string,
+    requestLocale?: string,
+  ): Promise<HealthProfileContract> {
     const period = reportPeriod();
-    const [profile, records, devices, warningCount] = await Promise.all([
+    const [profile, records, devices, warningCount, accountLocale] = await Promise.all([
       this.prisma.healthProfile.findUnique({ where: { userId } }),
       this.loadEvidenceRecords(userId, period.from, period.to),
       this.prisma.deviceBinding.findMany({
@@ -75,9 +84,21 @@ export class HealthReportsService {
       this.prisma.healthWarningEvent.count({
         where: { userId, observedAt: { gte: period.from, lte: period.to } },
       }),
+      this.analysisAccountLocale(userId, this.prisma),
     ]);
     const evidence = buildHealthEvidence(records);
-    const analysisDocument = await this.analysisDocument(userId);
+    const [notice, consent] = await Promise.all([
+      findHealthAnalysisNotice(
+        this.prisma,
+        healthAnalysisNoticeLocales(requestLocale, accountLocale),
+      ),
+      currentHealthAnalysisConsent(this.prisma, userId, profile, accountLocale),
+    ]);
+    const analysisDocument = notice && {
+      version: notice.version,
+      locale: notice.locale,
+      path: `/api/saydian-app/v2/content/legal/${HEALTH_ANALYSIS_NOTICE}?version=${encodeURIComponent(notice.version)}&locale=${encodeURIComponent(notice.locale)}`,
+    };
     return {
       memberId: userId,
       period: isoPeriod(period),
@@ -103,16 +124,9 @@ export class HealthReportsService {
       })),
       activeWarningCount: warningCount,
       analysisConsent: {
-        ...{
-          availableVersion: analysisDocument?.version ?? null,
-          document: analysisDocument,
-        },
-        granted: Boolean(
-          profile?.analysisConsentedAt &&
-          !profile.analysisConsentWithdrawn &&
-          analysisDocument &&
-          analysisDocument.version === profile.analysisConsentVersion,
-        ),
+        availableVersion: analysisDocument?.version ?? null,
+        document: analysisDocument,
+        granted: Boolean(consent),
         version: profile?.analysisConsentVersion ?? null,
         grantedAt: profile?.analysisConsentedAt?.toISOString() ?? null,
         withdrawnAt: profile?.analysisConsentWithdrawn?.toISOString() ?? null,
@@ -120,52 +134,66 @@ export class HealthReportsService {
     };
   }
 
-  async setAnalysisConsent(userId: string, input: unknown) {
+  async setAnalysisConsent(
+    userId: string,
+    input: unknown,
+    requestLocale?: string,
+  ) {
     const body = safeObject(input);
     const granted = body.granted === true;
     const version = String(body.version ?? "").trim();
     if (granted && (!version || version.length > 80)) {
       throw new BadRequestException("请先阅读并同意健康分析说明");
     }
-    if (granted) {
-      const document = await this.analysisDocument(userId, body.locale);
-      if (!document)
-        throw globalError(
-          503,
-          "analysis_consent_unavailable",
-          "The health analysis notice is not available yet.",
-        );
-      if (document.version !== version)
-        throw globalError(
-          409,
-          "consent_outdated",
-          "Read and agree to the latest health analysis notice.",
-        );
-    }
+    const notice = granted
+      ? await findHealthAnalysisNotice(
+          this.prisma,
+          body.locale == null
+            ? healthAnalysisNoticeLocales(
+                requestLocale,
+                await this.analysisAccountLocale(userId, this.prisma),
+              )
+            : healthAnalysisNoticeLocales(body.locale),
+        )
+      : null;
+    if (granted && !notice)
+      throw globalError(
+        503,
+        "analysis_consent_unavailable",
+        "The health analysis notice is not available yet.",
+      );
+    if (notice && notice.version !== version)
+      throw globalError(
+        409,
+        "consent_outdated",
+        "Read and agree to the latest health analysis notice.",
+      );
     const now = new Date();
     return this.prisma.$transaction(async (tx) => {
-      if (granted) {
+      if (notice) {
+        const source = healthAnalysisConsentSource(notice.locale);
         await tx.consentRecord.upsert({
           where: {
             userId_documentType_version: {
               userId,
-              documentType: ANALYSIS_CONSENT_TYPE,
+              documentType: HEALTH_ANALYSIS_NOTICE,
               version,
             },
           },
           create: {
             userId,
-            documentType: ANALYSIS_CONSENT_TYPE,
+            documentType: HEALTH_ANALYSIS_NOTICE,
             version,
-            source: "app_health_report",
+            source,
+            acceptedAt: now,
           },
-          update: { withdrawnAt: null, source: "app_health_report" },
+          update: { withdrawnAt: null, source, acceptedAt: now },
         });
       } else {
         await tx.consentRecord.updateMany({
           where: {
             userId,
-            documentType: ANALYSIS_CONSENT_TYPE,
+            documentType: HEALTH_ANALYSIS_NOTICE,
             withdrawnAt: null,
           },
           data: { withdrawnAt: now },
@@ -200,19 +228,27 @@ export class HealthReportsService {
     });
   }
 
-  private async analysisDocument(
+  private async analysisAccountLocale(
     userId: string,
-    localeInput?: unknown,
-    db: Prisma.TransactionClient = this.prisma,
+    db: Prisma.TransactionClient,
   ) {
     const user = await db.user.findUnique({
       where: { id: userId },
       select: { locale: true },
     });
-    return globalLegalReference(
-      db,
-      ANALYSIS_CONSENT_TYPE,
-      localeInput ?? user?.locale,
+    return user?.locale;
+  }
+
+  private async hasCurrentAnalysisConsent(
+    userId: string,
+    profile: HealthAnalysisConsentProfile | null,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    if (!profile?.analysisConsentedAt || profile.analysisConsentWithdrawn)
+      return false;
+    const accountLocale = await this.analysisAccountLocale(userId, db);
+    return Boolean(
+      await currentHealthAnalysisConsent(db, userId, profile, accountLocale),
     );
   }
 
@@ -236,13 +272,7 @@ export class HealthReportsService {
     if (evidence.validRecordIds.length === 0) {
       missing.push("暂未获取可用于分析的健康记录");
     }
-    const analysisDocument = await this.analysisDocument(userId, undefined, db);
-    const consentRequired = !(
-      profile?.analysisConsentedAt &&
-      !profile.analysisConsentWithdrawn &&
-      analysisDocument &&
-      analysisDocument.version === profile.analysisConsentVersion
-    );
+    const consentRequired = !(await this.hasCurrentAnalysisConsent(userId, profile, db));
     return {
       eligible: missing.length === 0,
       period: isoPeriod(period),
@@ -362,8 +392,7 @@ export class HealthReportsService {
           throw new ForbiddenException("同意健康分析说明后才能生成详细报告");
         }
         if (!options?.bypassMemberConsent) {
-          const document = await this.analysisDocument(userId, undefined, tx);
-          if (!document || document.version !== profile?.analysisConsentVersion)
+          if (!(await this.hasCurrentAnalysisConsent(userId, profile, tx)))
             throw globalError(
               409,
               "consent_outdated",
@@ -595,8 +624,7 @@ export class HealthReportsService {
           "Agree to health analysis before retrying this report.",
         );
       }
-      const document = await this.analysisDocument(userId);
-      if (!document || document.version !== profile.analysisConsentVersion) {
+      if (!(await this.hasCurrentAnalysisConsent(userId, profile))) {
         throw globalError(
           409,
           "consent_outdated",

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Post,
   Query,
@@ -57,16 +58,20 @@ export class HealthReportsController {
   }
 
   @Get("profile")
-  profile(@CurrentUser() user: AuthenticatedUser) {
-    return this.reports.profile(user.id);
+  profile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Headers("accept-language") requestLocale?: string,
+  ) {
+    return this.reports.profile(user.id, requestLocale);
   }
 
   @Post("profile/analysis-consent")
   setAnalysisConsent(
     @CurrentUser() user: AuthenticatedUser,
     @Body() body: unknown,
+    @Headers("accept-language") requestLocale?: string,
   ) {
-    return this.reports.setAnalysisConsent(user.id, body);
+    return this.reports.setAnalysisConsent(user.id, body, requestLocale);
   }
 
   @Get("reports/eligibility")

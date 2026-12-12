@@ -41,6 +41,7 @@ function retryHarness(profile: unknown, documents: unknown[]) {
     user: { findUnique: vi.fn(async () => ({ locale: "en" })) },
     healthProfile: { findUnique: vi.fn(async () => profile) },
     globalLegalDocument: { findMany: vi.fn(async () => documents) },
+    consentRecord: { findUnique: vi.fn(async () => null) },
     healthReport: { findFirst: vi.fn(async () => ({ id: "report", userId: "user", status: "FAILED" })), update: vi.fn(async () => ({})) },
     outboxEvent: { upsert: vi.fn(async () => ({})) },
   };

@@ -2,17 +2,8 @@ import { HttpException } from "@nestjs/common";
 import { domainToASCII } from "node:url";
 import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 
-export const globalLocales = [
-  "en",
-  "zh-Hans",
-  "zh-Hant",
-  "de",
-  "fr",
-  "es",
-  "ja",
-  "ko",
-] as const;
-export type GlobalLocale = (typeof globalLocales)[number];
+export { globalLocale, globalLocales, type GlobalLocale } from "@saydian/app-contracts";
+
 export type VerificationChannel = "email" | "sms";
 export type VerificationPurpose =
   "register" | "reset_password" | "wechat_bind" | "login";
@@ -23,25 +14,6 @@ export function globalError(
   message: string,
 ): HttpException {
   return new HttpException({ message, errorKey }, status);
-}
-
-export function globalLocale(value: unknown): GlobalLocale {
-  const raw = String(value ?? "en")
-    .split(",")[0]!
-    .split(";")[0]!
-    .trim()
-    .replace(/_/g, "-");
-  if (/^zh-(TW|HK|MO|Hant)(-|$)/i.test(raw)) return "zh-Hant";
-  if (/^zh(-|$)/i.test(raw)) return "zh-Hans";
-  return (
-    globalLocales.find(
-      (locale) => locale.toLowerCase() === raw.toLowerCase(),
-    ) ??
-    globalLocales.find(
-      (locale) => locale === raw.split("-")[0]?.toLowerCase(),
-    ) ??
-    "en"
-  );
 }
 
 export function normalizedEmail(value: unknown): string {

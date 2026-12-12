@@ -57,6 +57,7 @@ function harness() {
       analysisConsentWithdrawn: null,
       analysisConsentVersion: "reviewed-v1",
     },
+    healthConsent: null,
     sleepConsent: {
       acceptedAt: new Date("2026-08-01T00:00:00Z"),
       withdrawnAt: null,
@@ -76,7 +77,10 @@ function harness() {
   const prisma: any = {
     user: { findUnique: vi.fn(async () => state.user) },
     healthProfile: { findUnique: vi.fn(async () => state.profile) },
-    consentRecord: { findFirst: vi.fn(async () => state.sleepConsent) },
+    consentRecord: {
+      findFirst: vi.fn(async () => state.sleepConsent),
+      findUnique: vi.fn(async () => state.healthConsent),
+    },
     globalLegalDocument: { findMany: vi.fn(async () => state.documents) },
     healthReport: {
       findUnique: vi.fn(async () =>
@@ -425,6 +429,22 @@ describe("global health report execution consent", () => {
     );
     expect(h.prisma.notification.upsert).not.toHaveBeenCalled();
   });
+  it("uses the language of the accepted notice at each worker check", async () => {
+    const h = harness();
+    h.state.healthConsent = { source: "app_health_report:zh-Hans", withdrawnAt: null };
+    h.state.documents = [
+      { locale: "en", version: "reviewed-v2", contentHtml: "New English notice" },
+      { locale: "zh-Hans", version: "reviewed-v1", contentHtml: "Chinese notice" },
+    ];
+    await h.worker.generate(h.state.report.id);
+    expect(h.fetch).toHaveBeenCalledOnce();
+    expect(h.prisma.globalLegalDocument.findMany.mock.calls).toHaveLength(3);
+    for (const [query] of h.prisma.globalLegalDocument.findMany.mock.calls) {
+      expect(query.where.locale.in).toEqual(["zh-Hans"]);
+    }
+    expect(h.state.report.status).toBe("READY");
+  });
+
   it("checks current reviewed consent before transmission and again under locks before publishing", async () => {
     const h = harness();
     await h.worker.generate(h.state.report.id);
@@ -446,6 +466,7 @@ describe("global health report execution consent", () => {
         publishedAt: { lte: expect.any(Date) },
       },
       orderBy: { publishedAt: "desc" },
+      select: { version: true, locale: true, contentHtml: true },
     });
     expect(
       h.prisma.healthProfile.findUnique.mock.invocationCallOrder[0],

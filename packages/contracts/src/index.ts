@@ -6,6 +6,7 @@ export { sayRingIosHealthSettingKey, sayRingReadOnlyMetricKeys, parseSayRingIosH
 export { sayRingIosModuleSettingKey, sayRingModuleKeys, parseSayRingIosModuleDisplay, sayRingIosModuleDisplayOrClosed, type SayRingIosModuleDisplay, type SayRingModule } from "./say-ring-ios-modules";
 export { sayRingU19HealthSettingKey, u19HealthCeiling, parseSayRingU19Health, sayRingU19HealthOrClosed, type SayRingU19Health, type U19HealthMetric } from "./say-ring-u19-health";
 export { sayRingFirmwareFamilies, sayRingFirmwareTarget } from "./say-ring-firmware";
+export { globalLocale, globalLocales, type GlobalLocale } from "./global-locale";
 
 export const healthMetrics = [
   "sleep",

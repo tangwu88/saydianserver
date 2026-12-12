@@ -8,6 +8,7 @@ import {
 } from "@saydian/app-contracts";
 import { object, screenPeriod } from "./aggregation";
 import { readScreenProfile } from "./screen-profile";
+import { currentHealthAnalysisConsent } from "./analysis-notice";
 export type ScreenActor = { type: "ADMIN" | "PARTNER" | "MEMBER"; id: string };
 export class HealthScreenError extends Error {
   constructor(
@@ -121,35 +122,18 @@ export async function analysisConsent(
       "consent_required",
       "请由会员在 App 内同意当前健康 AI 分析说明",
     );
-  const raw = (user?.locale || "en")
-    .split(",")[0]!
-    .split(";")[0]!
-    .replace(/_/g, "-");
-  const preferred = /^zh-(TW|HK|MO|Hant)/i.test(raw)
-    ? "zh-Hant"
-    : /^zh/i.test(raw)
-      ? "zh-Hans"
-      : raw.split("-")[0]!.toLowerCase();
-  const locales = preferred === "en" ? ["en"] : [preferred, "en"];
-  const documents = await db.globalLegalDocument.findMany({
-    where: {
-      documentType: "health_ai_analysis",
-      locale: { in: locales },
-      active: true,
-      reviewed: true,
-      publishedAt: { lte: new Date() },
-    },
-    orderBy: { publishedAt: "desc" },
-  });
-  const current = locales
-    .map((l) => documents.find((d) => d.locale === l && d.contentHtml.trim()))
-    .find(Boolean);
-  if (!current || profile.analysisConsentVersion !== current.version)
+  const current = await currentHealthAnalysisConsent(
+    db,
+    userId,
+    profile,
+    user?.locale,
+  );
+  if (!current)
     throw new HealthScreenError(
       "consent_required",
       "会员需阅读并同意最新健康 AI 分析说明",
     );
-  return `${current.version}:${profile.analysisConsentedAt.toISOString()}`;
+  return `${current.version}:${current.acceptedAt.toISOString()}`;
 }
 export const scoreKeys = SCREEN_SCORE_METRICS.map((m) => m.key);
 export function draftRules(): HealthScoreRules {
