@@ -18,6 +18,7 @@ import {
   PaymentChannel,
   PaymentStatus,
   Prisma,
+  type PaymentIntent,
   ReportEntitlementType,
   ReportStatus,
   RefundStatus,
@@ -209,7 +210,12 @@ export class BillingService {
       ) {
         throw new ConflictException("支付请求编号已被使用");
       }
-      return serializePayment(existing);
+      return this.checkoutPayment(
+        existing,
+        userId,
+        platform,
+        context.clientUserAgent,
+      );
     }
 
     const businessType = businessTypeMap[businessTypeInput];
@@ -303,7 +309,14 @@ export class BillingService {
       return { intent, dispatch: true };
     });
     const { intent } = reserved;
-    if (!reserved.dispatch) return serializePayment(intent);
+    if (!reserved.dispatch) {
+      return this.checkoutPayment(
+        intent,
+        userId,
+        platform,
+        context.clientUserAgent,
+      );
+    }
     try {
       assertPaymentOutboundEnabled();
       const invoke = await this.providers.create(intent, {
@@ -335,6 +348,65 @@ export class BillingService {
       });
       throw error;
     }
+  }
+
+  private async checkoutPayment(
+    intent: PaymentIntent,
+    userId: string,
+    platform: string | null,
+    userAgent: string | undefined,
+  ): Promise<PaymentIntentContract> {
+    if (
+      intent.businessType !== BusinessType.COMMERCE_ORDER ||
+      !intent.channel.startsWith("ALIPAY") ||
+      intent.status !== PaymentStatus.PENDING
+    ) {
+      return serializePayment(intent);
+    }
+    const expectedType = intent.channel === PaymentChannel.ALIPAY_APP
+      ? "APP"
+      : "FORM";
+    if (safeObject(intent.providerPayload).type !== expectedType) {
+      return serializePayment(intent);
+    }
+    assertPaymentOutboundEnabled();
+    assertNewExecutionOwner(intent);
+    if (
+      intent.userId !== userId ||
+      !intent.providerAppId ||
+      !globalCommercePaymentChannelAllowedForUserAgent(
+        intent.channel,
+        userAgent,
+        platform,
+      )
+    ) {
+      throw new ConflictException("付款方式已变化，请重新打开原订单");
+    }
+    const order = await this.resolveBusiness(
+      userId,
+      BusinessType.COMMERCE_ORDER,
+      intent.businessId,
+      "",
+      platform,
+    );
+    if (
+      order.commerceOrderId !== intent.commerceOrderId ||
+      order.amountCents !== intent.amountCents ||
+      order.currency !== intent.currency
+    ) {
+      throw new ConflictException("订单金额或状态已变化，请刷新");
+    }
+    // Alipay prepares this signed payload locally. Renew it when the buyer
+    // taps Pay again, keeping the original payment number and merchant binding.
+    const invoke = await this.providers.create(
+      { ...intent, integrationKey: paymentIntegrationKeyForStoredIntent(intent) },
+      {},
+    );
+    const latest = await this.prisma.paymentIntent.findUniqueOrThrow({
+      where: { id: intent.id },
+    });
+    if (latest.status !== PaymentStatus.PENDING) return serializePayment(latest);
+    return { ...serializePayment(latest), invoke };
   }
 
   async partnerPaymentCapabilities(partnerId?: string) {

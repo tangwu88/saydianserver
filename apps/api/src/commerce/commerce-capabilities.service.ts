@@ -132,17 +132,18 @@ export class CommerceCapabilitiesService {
         wechatApp = false;
       }
     }
-    if (configured("alipay_app")) {
+    const alipayAppConfig = safeObject(byKey.get("alipay_app")?.publicConfig);
+    const alipayAppCheckoutPaused = alipayAppConfig.appCheckoutEnabled === false;
+    if (configured("alipay_app") && !alipayAppCheckoutPaused) {
       try {
         const secret = await this.secrets.resolve("alipay_app", {
           appId: "ALIPAY_PAY_APP_ID",
           privateKeyPem: "ALIPAY_PAY_APP_PRIVATE_KEY_PEM",
           publicKeyPem: "ALIPAY_PAY_APP_PUBLIC_KEY_PEM",
         });
-        const config = safeObject(byKey.get("alipay_app")?.publicConfig);
         alipayApp = globalPaymentConfigurationReady(
           "ALIPAY_APP",
-          config,
+          alipayAppConfig,
           secret,
           env("PUBLIC_BASE_URL", ""),
         );
@@ -188,7 +189,11 @@ export class CommerceCapabilitiesService {
         environments: ["android", "ios"],
         ...capability(
           alipayApp && !outboundPaused,
-          alipayApp && outboundPaused ? "交易维护中" : "App 支付宝支付未配置",
+          alipayApp && outboundPaused
+            ? "交易维护中"
+            : alipayAppCheckoutPaused
+              ? "请在网页商城付款"
+              : "App 支付宝支付未配置",
         ),
       },
     ];

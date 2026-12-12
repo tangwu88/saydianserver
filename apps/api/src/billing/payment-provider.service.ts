@@ -40,6 +40,7 @@ type IntentForProvider = {
   businessId: string;
   channel: PaymentChannel;
   integrationKey?: string | null;
+  providerAppId?: string | null;
 };
 
 type WechatPaymentForQuery = {
@@ -190,6 +191,17 @@ export class PaymentProviderService {
       throw new BadRequestException("支付配置与支付方式不匹配");
     }
     const config = await this.assertConfigured(integrationKey);
+    if (
+      newPayment &&
+      channel === PaymentChannel.ALIPAY_APP &&
+      config.appCheckoutEnabled === false
+    ) {
+      throw globalError(
+        503,
+        "payment_unavailable",
+        "App 支付宝暂不可用，请在网页商城付款。",
+      );
+    }
     if (channel.startsWith("WECHAT")) {
       if (
         integrationKey !== "wechat_pay" &&
@@ -721,6 +733,9 @@ export class PaymentProviderService {
     if (!appId || !privateKeyPem) {
       throw new ServiceUnavailableException("支付宝暂时无法使用，请稍后再试");
     }
+    if (intent.providerAppId !== undefined && intent.providerAppId !== appId) {
+      throw new BadRequestException("原交易应用与当前支付宝配置不一致");
+    }
     const method =
       intent.channel === PaymentChannel.ALIPAY_PAGE
         ? "alipay.trade.page.pay"
@@ -768,7 +783,10 @@ export class PaymentProviderService {
     if (intent.channel === PaymentChannel.ALIPAY_APP) {
       return {
         type: "APP",
-        orderString: new URLSearchParams(params).toString(),
+        // Match sdkExecute: use percent-encoding for each signed value.
+        orderString: Object.entries(params)
+          .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+          .join("&"),
       };
     }
     return {
@@ -1481,9 +1499,22 @@ function rsaSign(message: string, privateKeyPem: string): string {
   );
 }
 
+const alipayClock = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+});
+
 function formatAlipayDate(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  const fields = Object.fromEntries(
+    alipayClock.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  return `${fields.year}-${fields.month}-${fields.day} ${fields.hour}:${fields.minute}:${fields.second}`;
 }
 
 export function extractJsonObject(raw: string, key: string): string {

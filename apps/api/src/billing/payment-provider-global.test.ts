@@ -6,7 +6,7 @@ import {
   paymentIntegrationKeyForStoredIntent,
 } from "./payment-provider.service";
 import { BillingService } from "./billing.service";
-import { generateKeyPairSync } from "node:crypto";
+import { createVerify, generateKeyPairSync } from "node:crypto";
 
 const keys = generateKeyPairSync("rsa", {
   modulusLength: 2048,
@@ -107,6 +107,62 @@ function providerFixture(ready = false) {
   };
 }
 describe("global payment adapter boundary", () => {
+  it.each([
+    [PaymentChannel.ALIPAY_APP, "alipay.trade.app.pay", "QUICK_MSECURITY_PAY"],
+    [PaymentChannel.ALIPAY_WAP, "alipay.trade.wap.pay", "QUICK_WAP_WAY"],
+  ])("signs %s in Beijing time with the original business values", async (channel, method, productCode) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-12T18:30:12Z"));
+    try {
+      const h = providerFixture(true);
+      const original = { ...intent(channel), description: "赛电商城 A+B & 1%", amountCents: 2980 };
+      const result = await h.service.create(original, {});
+      const fields = channel === PaymentChannel.ALIPAY_APP
+        ? Object.fromEntries(String(result.orderString).split("&").map(pair => {
+            const [key, value] = pair.split("=");
+            return [key!, decodeURIComponent(value!)];
+          }))
+        : result.fields as Record<string, string>;
+      expect(fields.timestamp).toBe("2026-12-13 02:30:12");
+      expect(fields.method).toBe(method);
+      expect(JSON.parse(fields.biz_content!)).toMatchObject({
+        out_trade_no: original.paymentNo,
+        total_amount: "29.80",
+        subject: original.description,
+        product_code: productCode,
+      });
+      const signed = Object.keys(fields).filter(key => key !== "sign").sort()
+        .map(key => `${key}=${fields[key]}`).join("&");
+      expect(createVerify("RSA-SHA256").update(signed).verify(keys.publicKey, fields.sign!, "base64")).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("pauses App checkout while keeping the original Alipay identity resolvable", async () => {
+    const h = providerFixture(true);
+    h.db.integrationConfig.findUnique.mockResolvedValue({
+      ...h.config, publicConfig: { ...h.config.publicConfig, appCheckoutEnabled: false },
+    });
+    const original = intent(PaymentChannel.ALIPAY_APP);
+    await expect(h.service.create(original, {})).rejects.toMatchObject({
+      status: 503, response: { errorKey: "payment_unavailable" },
+    });
+    await expect(h.service.assertIdentity({
+      channel: original.channel, integrationKey: "alipay_app",
+      providerAppId: h.credentials.alipay_app.appId, providerMerchantId: null,
+    })).resolves.toBeUndefined();
+    await expect(h.service.create(intent(PaymentChannel.ALIPAY_WAP), {}))
+      .resolves.toMatchObject({ type: "FORM" });
+  });
+
+  it("rejects signing after the configured Alipay application has changed", async () => {
+    const h = providerFixture(true);
+    await expect(h.service.create({
+      ...intent(PaymentChannel.ALIPAY_APP), providerAppId: "old-app",
+    }, {})).rejects.toThrow("原交易应用与当前支付宝配置不一致");
+  });
+
   it("uses only the explicitly linked verified member as a partner JSAPI payer", async () => {
     const h = providerFixture(true);
     (h.db as any).brandPartner = { findUnique: vi.fn().mockResolvedValue({ linkedMemberId: "linked-member" }) };
@@ -389,6 +445,44 @@ function billingFixture(currency = "CNY") {
   return { service, db, providers, resolve, input };
 }
 describe("global payment reservation preflight", () => {
+  it.each([true, false])("renews the signed payload for the same commerce payment (replayed key: %s)", async sameKey => {
+    const h = billingFixture();
+    const active = {
+      ...intent(PaymentChannel.ALIPAY_APP),
+      integrationKey: "alipay_app",
+      providerAppId: "synthetic-app",
+      commerceOrderId: "order",
+      executionOwner: "NEW_SYSTEM",
+      status: "PENDING",
+      providerPayload: { type: "APP", orderString: "old-signature" },
+      createdAt: new Date("2026-12-12T18:30:12Z"),
+    };
+    h.providers.identity.mockResolvedValue({ merchantId: null, appId: active.providerAppId });
+    h.providers.create.mockResolvedValue({ type: "APP", orderString: "new-signature" });
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      commerceOrder: { findUniqueOrThrow: vi.fn().mockResolvedValue({ id: "order", status: "PENDING_PAYMENT", executionOwner: "NEW_SYSTEM" }) },
+      paymentIntent: { findFirst: vi.fn().mockResolvedValue(active), create: vi.fn() },
+    };
+    h.db.$transaction.mockImplementation(async work => work(tx as any));
+    const latest = vi.fn().mockResolvedValue(active);
+    Object.assign(h.db.paymentIntent, { findUniqueOrThrow: latest });
+    h.db.paymentIntent.findUnique.mockResolvedValue(sameKey ? active : null);
+    const input = { ...h.input, channel: "alipay_app", platform: "ios" };
+    await expect(h.service.createPayment("user", input, {})).resolves.toMatchObject({
+      id: active.id, paymentNo: active.paymentNo, invoke: { type: "APP", orderString: "new-signature" },
+    });
+    expect(tx.paymentIntent.create).not.toHaveBeenCalled();
+    expect(h.providers.create).toHaveBeenCalledWith(expect.objectContaining({
+      id: active.id, paymentNo: active.paymentNo, providerAppId: active.providerAppId, amountCents: 100,
+    }), {});
+    h.providers.create.mockClear();
+    await expect(h.service.createPayment("other-user", input, {})).rejects.toMatchObject({ status: 409 });
+    expect(h.providers.create).not.toHaveBeenCalled();
+    latest.mockResolvedValue({ ...active, status: "SUCCEEDED" });
+    await expect(h.service.createPayment("user", input, {})).resolves.toMatchObject({ status: "succeeded", invoke: null });
+  });
+
   it('rejects mini payments from a browser before resolving or reserving an order', async () => {
     const h = billingFixture();
     await expect(h.service.createPayment('user', { ...h.input, channel: 'wechat_mini', platform: 'h5' }, {})).rejects.toMatchObject({ status: 400, response: { errorKey: 'payment_channel_unavailable' } });

@@ -6,6 +6,16 @@ import { applicableIntegrationFields, draftFor, integrationDefinitions, integrat
 const definition = (key: string) => integrationDefinitions.find(row => row.key === key)!;
 const row = (key = 'sms', extra: Partial<IntegrationRow> = {}): IntegrationRow => ({ key, state: 'UNCONFIGURED', publicConfig: {}, ...extra });
 describe('plain-language integration settings', () => {
+  it('pauses new App Alipay checkout without clearing the existing integration', () => {
+    const original = row('alipay_app', { state: 'CONFIGURED', hasSecret: true, publicConfig: { notifyUrl: 'https://example.invalid/notify' } });
+    const config = definition('alipay_app');
+    const draft = draftFor(original, config);
+    draft.values.appCheckoutEnabled = 'false';
+    expect(integrationPayload(original, config, draft)).toEqual({
+      state: 'CONFIGURED',
+      publicConfig: { notifyUrl: original.publicConfig?.notifyUrl, appCheckoutEnabled: false },
+    });
+  });
   it('supplements only mini AppID without sending empty merchant credentials or state', () => {
     expect(miniPaymentAppIdPayload(' wxSyntheticMini001 ')).toEqual({miniPaymentAppId:'wxSyntheticMini001'});
     expect(() => miniPaymentAppIdPayload('')).toThrow();

@@ -48,6 +48,20 @@ describe("global commerce capability readiness", () => {
     expect(result.checkout).toMatchObject({ enabled: true });
     expect(result.payments.every(payment => !payment.enabled && !!payment.reason)).toBe(true);
   });
+  it("routes new App checkout to the web when only App Alipay is paused", async () => {
+    const h = fixture();
+    h.db.integrationConfig.findMany.mockResolvedValue(h.rows.map(row => row.key === "alipay_app"
+      ? { ...row, publicConfig: { ...row.publicConfig, appCheckoutEnabled: false } }
+      : row));
+    const native = await h.service.publicCapabilities("zh-Hans", "app");
+    expect(native.checkout.enabled).toBe(true);
+    expect(native.payments).toContainEqual({
+      channel: "alipay_app", environments: ["android", "ios"], enabled: false, reason: "请在网页商城付款",
+    });
+    expect(native.payments.find(row => row.channel === "wechat_app")?.enabled).toBe(true);
+    const web = await h.service.publicCapabilities("zh-Hans", "h5");
+    expect(web.payments.find(row => row.channel === "alipay_wap")?.enabled).toBe(true);
+  });
   it.each(["WORKER_OUTBOUND_PAUSED", "BUSINESS_WRITES_PAUSED", "MAINTENANCE_READ_ONLY"])("retains %s payment stop", async key => {
     vi.stubEnv(key, "true"); const result = await fixture().service.publicCapabilities();
     expect(result.payments.every(payment => !payment.enabled)).toBe(true);
