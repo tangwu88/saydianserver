@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inputHash, reuseDockerfile } from "./component-cache.mjs";
+import { inputHash, previousDeliveryHash, reuseDockerfile } from "./component-cache.mjs";
 
 const entries = [
   ["pnpm-lock.yaml", Buffer.from("lock")],
@@ -8,6 +8,22 @@ const entries = [
   ["apps/api/prisma/schema.prisma", Buffer.from("schema")],
   ["apps/admin-web/src/main.ts", Buffer.from("admin")],
 ];
+test("delivery-only changes can reuse verified layers but cannot hide build input changes", () => {
+  const workflow = (version, args = "") => [".github/workflows/ci.yml", Buffer.from(
+    version + "\n      - uses: docker/build-push-action@v6\n" + args + "      - name: Smoke test the actual runtime images")];
+  const before = [...entries, workflow("before")];
+  const after = [...entries, workflow("after"),
+    ["deploy/scripts/load-runtime-delta.sh", Buffer.from("new")]];
+  for (const name of ["api", "worker", "admin"]) {
+    const hash = inputHash(name, before);
+    assert.notEqual(hash, inputHash(name, after));
+    assert.equal(hash, previousDeliveryHash(name, after, before));
+    assert.notEqual(hash, previousDeliveryHash(name, [...entries, workflow("after", "changed\n")], before));
+    for (const file of ["packages/contracts/src/x.ts", `docker/${name}.Dockerfile`, ".github/actions/setup-runtime-docker/action.yml"]) {
+      assert.notEqual(hash, previousDeliveryHash(name, [...after, [file, Buffer.from("x")]], before));
+    }
+  }
+});
 test("frontend-only changes preserve backend inputs, while contracts and schema invalidate consumers", () => {
   const changed = entries.map(([path, bytes]) => [path, path.includes("admin-web") ? Buffer.from("new") : bytes]);
   assert.equal(inputHash("api", entries), inputHash("api", changed));

@@ -44,6 +44,11 @@ test("normal deployment bundles still log in to GHCR", () => {
   assert.match(result.calls, /^login ghcr\.io -u tangwu88 --password-stdin\n$/);
 });
 
+test("only a complete delta bundle skips the initial registry login", () => {
+  assert.equal(run(["runtime.delta.json", "runtime.delta.gz", "release-manifest.json"]).calls, "");
+  assert.match(run(["runtime.delta.json", "release-manifest.json"]).calls, /^login ghcr\.io /);
+});
+
 test("HTTPS probe skips registry auth only with its release manifest", () => {
   assert.equal(run(["runtime-artifact.json", "release-manifest.json"]).calls, "");
   assert.match(run(["runtime-artifact.json"]).calls, /^login ghcr\.io /);

@@ -78,12 +78,20 @@ test("deployment shell syntax and receiver rejection", () => {
   assert.match(receiver, /timeout --signal=TERM --kill-after=5s 600 head -c 10485761/);
 });
 
-test("automatic production deploy pulls registry images; offline recovery requires explicit dispatch", () => {
+test("China automatic deploy accepts bounded deltas and keeps manual offline recovery separate", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy-production.yml"), "utf8");
   assert.doesNotMatch(workflow, /PRODUCTION_IMAGE_TRANSPORT|send-offline-images|export-runtime-images|setup-runtime-docker/);
   assert.match(workflow, /OFFLINE_IMAGES: \$\{\{ inputs\.offline_images \}\}/);
   assert.match(workflow, /if \[\[ "\$OFFLINE_IMAGES" == true \]\]; then\s*\[\[ "\$EVENT_NAME" == workflow_dispatch \]\]/);
   assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflow, /"\$EVENT_NAME" == push && "\$CN_RUNTIME_DELTA" != false/);
+  assert.match(workflow, /sha256sum china-delta\/runtime\.delta\.gz/);
+  assert.match(workflow, /runtime\.delta\.gz\)" -le 8388608/);
+  assert.match(workflow, /deploy-bundle\.tgz\)" -le 10485760/);
+  for (const file of ["tools/build-runtime-delta.sh", "deploy/scripts/load-runtime-delta.sh", "deploy/scripts/deploy-unified.sh"]) {
+    const result = run(bash, ["-n", file]);
+    assert.equal(result.status, 0, result.output);
+  }
   assert.match(workflow, /name: release-\$\{\{ needs\.resolve\.outputs\.revision \}\}/);
   assert.match(workflow, /run-id: \$\{\{ needs\.resolve\.outputs\.build_run_id \}\}/);
   const exportWorkflow = fs.readFileSync(path.join(root, ".github/workflows/export-runtime-images.yml"), "utf8");

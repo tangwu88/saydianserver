@@ -122,6 +122,17 @@ node_tool /release/scripts/unified-preflight.mjs "$revision" /release/release-ma
 cat "$source_dir/preflight-result.json"
 mode=compose
 [[ ! -f "$source_dir/deploy/.offline-images" ]] || mode=compose-offline
+if [[ -e "$source_dir/deploy/runtime.delta.json" || -e "$source_dir/deploy/runtime.delta.gz" ]]; then
+  [[ "$first" == false && "$mode" == compose ]]
+  if bash "$source_dir/deploy/scripts/load-runtime-delta.sh" "$source_dir" "$state_dir" "$revision"; then
+    mode=compose-offline
+  else
+    status=$?
+    [[ "$status" == 42 ]] || exit "$status"
+    echo "Baseline unavailable, using original release digests from GHCR."
+    printf '%s' "${GITHUB_TOKEN:?}" | docker login ghcr.io -u tangwu88 --password-stdin >/dev/null
+  fi
+fi
 node_tool /release/scripts/release-manifest.mjs "$mode" "$revision" /release/release-manifest.json > "$source_dir/images.json"
 compose() { docker compose -f "$base_compose" -f "$source_dir/images.json" "$@"; }
 compose config --quiet
@@ -271,6 +282,8 @@ docker inspect -f '{{json .Config.Env}}' "$database" | jq 'map(split("=") | {key
 docker compose -f "$base_compose" -f "$source_dir/images.json" -f "$backup/migration-owner.json" run --rm -T --no-deps global-api ./node_modules/.bin/prisma migrate deploy
 compose run --rm -T --no-deps global-api ./node_modules/.bin/prisma migrate status
 changed=true
+switch_started=$SECONDS
+echo "Starting unified service switch."
 if [[ "$first" == true ]]; then
   sql "$database" < "$source_dir/settings-import.sql"
   compose -f "$source_dir/freeze.json" up -d --no-build --pull never --no-deps global-api global-worker global-admin
@@ -315,4 +328,5 @@ fi
 printf '%s\n' "$revision" > "$root_dir/deploy/.deployed-revision"
 changed=false
 trap - ERR INT TERM
+echo "Unified switch and verification: $((SECONDS-switch_started)) seconds; total server release: ${SECONDS} seconds."
 echo "Unified release verified: $revision. Existing business switches preserved; backups: $backup"

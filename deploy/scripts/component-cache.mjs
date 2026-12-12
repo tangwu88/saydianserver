@@ -26,7 +26,33 @@ export function inputHash(name, entries) {
   return hash.digest("hex");
 }
 
-export function reuseDockerfile(name, image, hash, revision) {
+// Project just deployment files back to their previous contents. The fingerprint
+// still includes today's sources, Dockerfile, lockfile and every other build input.
+const deliveryFiles = new Set([
+  ".github/workflows/ci.yml", ".github/workflows/deploy-production.yml",
+  ...["component-cache.mjs", "component-cache.test.mjs", "load-runtime-delta.sh",
+    "load-runtime-delta.test.py", "deploy-unified.sh", "ci-registry-login.sh",
+    "ci-registry-login.test.mjs"].map(file => "deploy/scripts/" + file),
+]);
+
+export function previousDeliveryHash(name, current, previous) {
+  // Never relabel a cached image across changes to Docker build parameters.
+  const buildSteps = entries => entries.find(([path]) => path === ".github/workflows/ci.yml")?.[1]
+    .toString().match(/      - uses: docker\/build-push-action[\s\S]+?(?=      - name: Smoke test the actual runtime images)/)?.[0];
+  const build = buildSteps(current);
+  if (!build || build !== buildSteps(previous)) return inputHash(name, current);
+  return inputHash(name, [...current.filter(([path]) => !deliveryFiles.has(path)),
+    ...previous.filter(([path]) => deliveryFiles.has(path))]);
+}
+
+function previousDeliveryEntries(base) {
+  const paths = execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", base, "--", ...deliveryFiles],
+    { encoding: "utf8" }).split("\0").filter(Boolean);
+  return paths.map(path => [path, execFileSync("git", ["show", base + ":" + path])]);
+}
+
+export function reuseDockerfile(name, image, hash, revision, nextHash = hash) {
+  assert(/^[a-f0-9]{64}$/.test(nextHash));
   assert(components.includes(name) && /^[a-f0-9]{64}$/.test(hash) && /^[a-f0-9]{40}$/.test(revision));
   assert(image?.Config?.Labels?.["cc.saydian.build-input"] === hash, "Cached input fingerprint differs");
   assert(/^[a-f0-9]{40}$/.test(image.Config.Labels["org.opencontainers.image.revision"] ?? ""), "Cached build revision missing");
@@ -35,7 +61,7 @@ export function reuseDockerfile(name, image, hash, revision) {
   assert(ref.endsWith(`@${image.Id}`), "Cached runtime manifest identity differs");
   assert(image.Os === "linux" && image.Architecture === "amd64", "Cached platform differs");
   // Keep the exact filesystem layers; only the release's configuration label changes.
-  return `FROM ${ref}\nLABEL org.opencontainers.image.revision="${revision}"\nLABEL cc.saydian.build-input="${hash}"\n`;
+  return `FROM ${ref}\nLABEL org.opencontainers.image.revision="${revision}"\nLABEL cc.saydian.build-input="${nextHash}"\n`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
@@ -43,6 +69,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   assert(/^[a-f0-9]{40}$/.test(revision ?? ""));
   const paths = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
   const entries = paths.filter(path => components.some(name => isComponentInput(name, path))).map(path => [path, readFileSync(path)]);
+  const base = process.env.CN_DELTA_BASE;
+  let previous;
   for (const name of components) {
     const hash = inputHash(name, entries);
     const cache = `${repository}-${name}:input-${hash}`;
@@ -59,6 +87,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
           reused = true;
         } catch {
           console.log(`${name}: cache identity invalid; full build selected`);
+        }
+      }
+      if (!reused && /^[a-f0-9]{40}$/.test(base ?? "")) {
+        try {
+          previous ??= previousDeliveryEntries(base);
+          const previousHash = previousDeliveryHash(name, entries, previous);
+          const tag = `${repository}-${name}:sha-${base}`;
+          execFileSync("docker", ["pull", "--quiet", tag], { timeout: 45000, stdio: "pipe" });
+          const [image] = JSON.parse(execFileSync("docker", ["image", "inspect", tag], { encoding: "utf8" }));
+          assert.equal(image.Config.Labels["org.opencontainers.image.revision"], base);
+          const source = reuseDockerfile(name, image, previousHash, revision, hash);
+          file = `${process.env.RUNNER_TEMP}/${name}-reuse.Dockerfile`;
+          writeFileSync(file, source);
+          reused = true;
+          console.log(`${name}: verified previous release with identical runtime inputs`);
+        } catch {
+          console.log(`${name}: previous release not eligible; full build selected`);
         }
       }
     }

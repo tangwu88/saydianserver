@@ -3,6 +3,9 @@ name: Deploy production
 on:
   workflow_call:
     inputs:
+      cn_delta:
+        type: boolean
+        default: false
       revision:
         required: true
         type: string
@@ -86,6 +89,13 @@ jobs:
       - name: Validate immutable release manifest
         run: |
           node deploy/scripts/release-manifest.mjs verify '${{ needs.resolve.outputs.revision }}' verified-release/release-manifest.json
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' && inputs.cn_delta && vars.CN_RUNTIME_DELTA != 'false'
+        with:
+          name: cn-delta-${{ needs.resolve.outputs.revision }}
+          path: china-delta
+          run-id: ${{ needs.resolve.outputs.build_run_id }}
+          github-token: ${{ github.token }}
       - name: Deploy through constrained SSH receiver
         env:
           REVISION: ${{ needs.resolve.outputs.revision }}
@@ -96,6 +106,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FIRST_CUTOVER: ${{ inputs.first_cutover }}
           OFFLINE_IMAGES: ${{ inputs.offline_images }}
+          CN_RUNTIME_DELTA: ${{ vars.CN_RUNTIME_DELTA }}
+          DELTA_READY: ${{ inputs.cn_delta }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -Eeuo pipefail
@@ -111,6 +123,14 @@ jobs:
           chmod 600 "$key_dir/key" "$key_dir/known_hosts"
           git archive --format=tar HEAD deploy | tar -x -C "$bundle_dir"
           cp verified-release/release-manifest.json "$bundle_dir/deploy/release-manifest.json"
+          if [[ "$EVENT_NAME" == push && "$CN_RUNTIME_DELTA" != false && "$DELTA_READY" == true ]]; then
+            test "$(jq -er .revision china-delta/runtime.delta.json)" = "$REVISION"
+            test "$(jq -er .deltaSha256 china-delta/runtime.delta.json)" = "$(sha256sum china-delta/runtime.delta.gz | cut -d' ' -f1)"
+            test "$(stat -c %s china-delta/runtime.delta.gz)" -le 8388608
+            cp china-delta/runtime.delta.{json,gz} "$bundle_dir/deploy/"
+            cp tools/runtime_image_delta.py "$bundle_dir/deploy/scripts/"
+            echo "China runtime delta selected for $REVISION"
+          fi
           if [[ "$OFFLINE_IMAGES" == true ]]; then
             [[ "$EVENT_NAME" == workflow_dispatch ]]
             : > "$bundle_dir/deploy/.offline-images"
@@ -121,11 +141,14 @@ jobs:
           fi
           tar -C "$bundle_dir" -czf deploy-bundle.tgz deploy
           test "$(stat -c %s deploy-bundle.tgz)" -le 10485760
+          echo "China release bundle bytes: $(stat -c %s deploy-bundle.tgz)"
+          started=$SECONDS
           { printf '%s\n' "$GH_TOKEN"; cat deploy-bundle.tgz; } | \
             ssh -i "$key_dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$key_dir/known_hosts" -o ConnectTimeout=15 \
               -o ServerAliveInterval=20 -o ServerAliveCountMax=15 -o TCPKeepAlive=yes \
               "$DEPLOY_USER@$DEPLOY_HOST" "release $REVISION"
+          echo "China transport and server release: $((SECONDS-started)) seconds."
           for path in /health/ready /global/health/ready; do
             test "$(curl --fail --silent --max-time 15 https://app.saydian.cn$path | jq -r .revision)" = "$REVISION"
           done
