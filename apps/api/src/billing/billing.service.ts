@@ -30,6 +30,7 @@ import type {
   PaymentIntentContract,
 } from "@saydian/app-contracts";
 import { isBusinessType, isPaymentChannel } from "@saydian/app-contracts";
+import { lockReportCredits } from "@saydian/health-domain";
 import { randomBytes } from "node:crypto";
 import { PrismaService } from "../common/prisma.service";
 import { isUuid, safeObject, sha256 } from "../common/crypto";
@@ -1678,6 +1679,9 @@ export class BillingService {
         await onCommerceRefundSucceeded(tx, refund.id);
         await onCommercePointsRefundSucceeded(tx, refund.id);
       }
+      if (refund.paymentIntent.userId && (refund.paymentIntent.healthReportId || refund.paymentIntent.healthMembershipId)) {
+        await lockReportCredits(tx, refund.paymentIntent.userId);
+      }
       if (refund.paymentIntent.healthReportId) {
         const balance = await tx.reportCreditLedger.aggregate({
           where: { userId: refund.paymentIntent.userId!, membershipId: null },
@@ -1815,6 +1819,7 @@ export class BillingService {
     paymentIntentId: string,
     reportId: string,
   ) {
+    await lockReportCredits(tx, userId);
     const grantKey = `payment-grant:${paymentIntentId}`;
     const grant = await tx.reportCreditLedger.findUnique({
       where: { idempotencyKey: grantKey },
@@ -1867,6 +1872,7 @@ export class BillingService {
     membershipId: string,
     paymentIntentId: string,
   ) {
+    await lockReportCredits(tx, userId);
     const membership = await tx.healthMembership.findUnique({
       where: { id: membershipId },
       include: { offer: true },

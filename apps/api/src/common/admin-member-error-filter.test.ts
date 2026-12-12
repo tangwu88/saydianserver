@@ -26,6 +26,13 @@ describe("admin member editing error messages", () => {
   it("returns a points adjustment validation reason", () => {
     expect(filter("/api/saydian-app/admin/v1/members/synthetic/points-adjustments", new BadRequestException("积分余额不足")).payload.message).toBe("积分余额不足");
   });
+  it.each(["", "/global"])("returns useful analysis credit errors on %s", (prefix) => {
+    const root = `${prefix}/api/saydian-app/admin/v1/members/synthetic`;
+    expect(filter(`${root}/analysis-credit-adjustments`, new ConflictException("剩余分析次数不足，无法扣减"))).toMatchObject({
+      status: 409, payload: { message: "剩余分析次数不足，无法扣减", data: null },
+    });
+    expect(filter(`${root}/analysis-credits`, new BadRequestException("会员编号无效")).payload.message).toBe("会员编号无效");
+  });
   it.each([
     "/api/saydian-app/v2/members/me/profile",
     "/api/saydian-app/admin/v1/members/synthetic/profile-extra",

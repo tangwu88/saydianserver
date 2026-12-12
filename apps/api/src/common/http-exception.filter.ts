@@ -104,7 +104,7 @@ export class SafeHttpExceptionFilter implements ExceptionFilter {
       /^\/(?:global\/)?api\/saidian-mall\/v1\/partner(?:\/|\?|$)/.test(path);
     const screenMember = /^\/(?:global\/)?api\/(?:saydian-app\/v2\/member-health-screen|saidian-mall\/v1\/auth\/health-screen)(?:\/|\?|$)/.test(path);
     const adminMemberProfile =
-      /^\/(?:global\/)?api\/saydian-app\/admin\/v1\/members\/[^/?]+\/(?:profile|points-adjustments)(?:\?|$)/.test(path);
+      /^\/(?:global\/)?api\/saydian-app\/admin\/v1\/members\/[^/?]+\/(?:profile|points-adjustments|analysis-credits|analysis-credit-adjustments)(?:\?|$)/.test(path);
     const giftQuery =
       /^\/(?:global\/)?api\/saydian-app\/gift-query\/v1(?:\/|\?|$)/.test(path) ||
       /^\/(?:global\/)?api\/saydian-app\/admin\/v1\/commerce-gift-query-(?:accounts|logs)(?:\/|\?|$)/.test(path);

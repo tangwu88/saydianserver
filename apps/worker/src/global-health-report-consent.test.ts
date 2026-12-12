@@ -126,6 +126,7 @@ function harness() {
       update: vi.fn(async () => ({})),
     },
     $queryRaw: vi.fn(async () => []),
+    $executeRaw: vi.fn(async () => 1),
   };
   prisma.$transaction = vi.fn(async (run: any) => run(prisma));
   const beforeResponse = vi.fn<() => void>(() => undefined);
@@ -698,6 +699,8 @@ describe("global health report execution consent", () => {
       new PermanentTaskError("consent withdrawn"),
     );
     expect(h.prisma.healthMembership.update).toHaveBeenCalledOnce();
+    expect(h.prisma.$executeRaw.mock.calls[0][1]).toBe(`health-report-create:${h.state.report.userId}`);
+    expect(h.prisma.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(h.prisma.healthMembership.update.mock.invocationCallOrder[0]);
     expect(h.state.restored.membershipId).toBe("synthetic-membership");
     const withoutCredit = harness();
     withoutCredit.state.consumed = null;

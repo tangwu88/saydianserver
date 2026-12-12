@@ -203,6 +203,26 @@ export class AdminController {
     );
   }
 
+  @Get("members/:id/analysis-credits")
+  @AdminRoles(AdminRole.SUPER_ADMIN)
+  memberAnalysisCredits(
+    @CurrentAdmin() current: { id: string; role: string; roles?: string[] },
+    @Param("id") id: string,
+  ) {
+    return this.admin.memberAnalysisCredits(current, id);
+  }
+
+  @Post("members/:id/analysis-credit-adjustments")
+  @AdminRoles(AdminRole.SUPER_ADMIN)
+  adjustMemberAnalysisCredits(
+    @CurrentAdmin() current: { id: string; role: string; roles?: string[] },
+    @Param("id") id: string,
+    @Req() request: RequestWithContext,
+    @Body() input: unknown,
+  ) {
+    return this.admin.adjustMemberAnalysisCredits(current, id, request.requestId, safeObject(input));
+  }
+
   @Post("members/:id/points-adjustments")
   @AdminRoles(AdminRole.SUPER_ADMIN)
   adjustMemberPoints(

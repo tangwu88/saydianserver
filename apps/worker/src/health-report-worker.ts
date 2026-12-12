@@ -13,6 +13,7 @@ import {
   markWorkerIntegrationVerified,
   resolveWorkerSecrets,
 } from "./integration-secrets";
+import { lockReportCredits } from "@saydian/health-domain";
 import {
   SLEEP_ANALYSIS_NOTICE,
   SLEEP_REPORT_TEMPLATE,
@@ -315,6 +316,7 @@ export class HealthReportWorker {
     }
     await this.prisma.$transaction(async (tx) => {
       {
+        await lockReportCredits(tx, report.userId);
         await lockGlobalReport(tx, report.userId, report.id);
         const current = await tx.healthReport.findUnique({
           where: { id: report.id },

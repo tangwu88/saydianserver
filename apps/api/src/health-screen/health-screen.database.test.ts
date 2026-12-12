@@ -18,6 +18,7 @@ import type { IntegrationSecretsService } from "../common/integration-secrets.se
 import {
   authorizeScreen,
   analysisConsent,
+  availableAnalysisCredits,
   lockReportCredits,
   restoreAnalysisCredit,
   draftRules,
@@ -182,6 +183,144 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         },
       });
     }, 30000);
+    it("adjusts only the selected member and reuses a successfully committed credit adjustment", async () => {
+      const id = randomUUID();
+      const adminService = new AdminService(db as PrismaService, {} as IntegrationSecretsService);
+      const operator = { id: superId, role: "SUPER_ADMIN" };
+      const input = { delta: 4, reason: "补充测试次数", idempotencyKey: randomUUID() };
+      await db.user.create({ data: { id, nickname: "SYNTHETIC CREDIT ADJUSTMENT" } });
+      try {
+        const otherBalance = await availableAnalysisCredits(db, otherId);
+        expect(await adminService.memberAnalysisCredits(operator, id)).toEqual({ remainingCredits: 0 });
+        await expect(adminService.adjustMemberAnalysisCredits(
+          { id: auditorId, role: "HEALTH_AUDITOR" }, id, tag, input,
+        )).rejects.toMatchObject({ status: 403 });
+        await expect(adminService.memberAnalysisCredits(
+          { role: "APP_OPERATIONS" }, id,
+        )).rejects.toMatchObject({ status: 403 });
+        expect(await adminService.adjustMemberAnalysisCredits(operator, id, tag, input)).toEqual({
+          remainingCredits: 4,
+          repeated: false,
+        });
+        expect(await adminService.adjustMemberAnalysisCredits(operator, id.toUpperCase(), tag, input)).toEqual({
+          remainingCredits: 4,
+          repeated: true,
+        });
+        await expect(adminService.adjustMemberAnalysisCredits(operator, id, tag, {
+          ...input, delta: 9,
+        })).rejects.toMatchObject({ status: 409 });
+        await expect(adminService.adjustMemberAnalysisCredits(operator, otherId, tag, input))
+          .rejects.toMatchObject({ status: 409 });
+        expect(await availableAnalysisCredits(db, id)).toBe(4);
+        expect(await availableAnalysisCredits(db, otherId)).toBe(otherBalance);
+        expect(await db.reportCreditLedger.findMany({ where: { userId: id } })).toMatchObject([
+          { delta: 4, balanceAfter: 4, membershipId: null, expiresAt: null, note: input.reason },
+        ]);
+        expect(await db.auditLog.findMany({ where: { entityId: id } })).toMatchObject([{
+          actorId: superId,
+          action: "MEMBER_ANALYSIS_CREDITS_ADJUSTED",
+          beforeJson: { remainingCredits: 0 },
+          afterJson: { remainingCredits: 4, delta: 4, reason: input.reason },
+        }]);
+      } finally {
+        await db.auditLog.deleteMany({ where: { entityId: id } });
+        await db.user.delete({ where: { id } });
+      }
+    });
+
+    it("spends the earliest available membership credits before standalone credits and rejects overdrafts", async () => {
+      const id = randomUUID();
+      const offer = await db.healthReportOffer.create({ data: {
+        code: id, offerKey: id, title: "Synthetic report offer", description: "Fixture only",
+        entitlement: "MEMBERSHIP", priceCents: 1, creditCount: 12, platforms: [],
+      } });
+      const operator = { id: superId, role: "SUPER_ADMIN" };
+      const adminService = new AdminService(db as PrismaService, {} as IntegrationSecretsService);
+      await db.user.create({ data: { id, nickname: "SYNTHETIC CREDIT SOURCES" } });
+      try {
+        const baseTime = Date.now();
+        const membership = (credits: number, startsInHours: number, expiresInHours: number) =>
+          db.healthMembership.create({ data: {
+            userId: id, offerId: offer.id, status: "ACTIVE", creditsGranted: credits, remainingCredits: credits,
+            startsAt: new Date(baseTime + startsInHours * 3_600_000),
+            expiresAt: new Date(baseTime + expiresInHours * 3_600_000),
+          } });
+        const expired = await membership(11, -4, -2);
+        const early = await membership(2, -2, 1);
+        const late = await membership(3, -2, 4);
+        const future = await membership(12, 2, 4);
+        await adminService.adjustMemberAnalysisCredits(operator, id, tag, {
+          delta: 4, reason: "合成赠送次数", idempotencyKey: randomUUID(),
+        });
+        expect(await availableAnalysisCredits(db, id)).toBe(9);
+        await expect(adminService.adjustMemberAnalysisCredits(operator, id, tag, {
+          delta: -10, reason: "扣减校验", idempotencyKey: randomUUID(),
+        })).rejects.toMatchObject({ status: 409 });
+
+        const deduction = { delta: -7, reason: "回收合成次数", idempotencyKey: randomUUID() };
+        expect(await adminService.adjustMemberAnalysisCredits(operator, id, tag, deduction)).toEqual({
+          remainingCredits: 2, repeated: false,
+        });
+        expect(await adminService.adjustMemberAnalysisCredits(operator, id, tag, deduction)).toEqual({
+          remainingCredits: 2, repeated: true,
+        });
+        expect(await db.reportCreditLedger.findMany({
+          where: { userId: id, note: deduction.reason },
+          orderBy: { balanceAfter: "desc" },
+        })).toMatchObject([
+          { membershipId: early.id, delta: -2, balanceAfter: 7 },
+          { membershipId: late.id, delta: -3, balanceAfter: 4 },
+          { membershipId: null, delta: -2, balanceAfter: 2 },
+        ]);
+        const balances = await db.healthMembership.findMany({
+          where: { userId: id },
+          select: { id: true, remainingCredits: true },
+        });
+        expect(Object.fromEntries(balances.map(row => [row.id, row.remainingCredits]))).toEqual({
+          [expired.id]: 11, [early.id]: 0, [late.id]: 0, [future.id]: 12,
+        });
+        expect(await availableAnalysisCredits(db, id)).toBe(2);
+        expect(await db.auditLog.count({ where: { entityId: id } })).toBe(2);
+      } finally {
+        await db.auditLog.deleteMany({ where: { entityId: id } });
+        await db.user.delete({ where: { id } });
+        await db.healthReportOffer.delete({ where: { id: offer.id } });
+      }
+    });
+
+    it("serializes concurrent deductions and denies writes for members pending deletion", async () => {
+      const id = randomUUID();
+      const operator = { id: superId, role: "SUPER_ADMIN" };
+      const adminService = new AdminService(db as PrismaService, {} as IntegrationSecretsService);
+      await db.user.create({ data: { id, nickname: "SYNTHETIC CREDIT CONCURRENCY" } });
+      try {
+        await adminService.adjustMemberAnalysisCredits(operator, id, tag, {
+          delta: 2, reason: "合成赠送次数", idempotencyKey: randomUUID(),
+        });
+        const results = await Promise.allSettled([id, id.toUpperCase()].map(memberId =>
+          adminService.adjustMemberAnalysisCredits(operator, memberId, tag, {
+            delta: -2, reason: "并发扣减测试", idempotencyKey: randomUUID(),
+          }),
+        ));
+        expect(results.filter(result => result.status === "fulfilled")).toEqual([
+          { status: "fulfilled", value: { remainingCredits: 0, repeated: false } },
+        ]);
+        expect(results.filter(result => result.status === "rejected")).toMatchObject([
+          { status: "rejected", reason: { status: 409 } },
+        ]);
+        expect(await availableAnalysisCredits(db, id)).toBe(0);
+
+        await db.user.update({ where: { id }, data: { status: "DELETION_PENDING" } });
+        await expect(adminService.adjustMemberAnalysisCredits(operator, id, tag, {
+          delta: 9, reason: "注销状态测试", idempotencyKey: randomUUID(),
+        })).rejects.toMatchObject({ status: 409 });
+        expect(await db.reportCreditLedger.count({ where: { userId: id } })).toBe(2);
+      } finally {
+        await db.auditLog.deleteMany({ where: { entityId: id } });
+        await db.user.delete({ where: { id } });
+      }
+    });
+
     it("requires profile after access checks, persists only missing fields and leaves App nickname intact", async () => {
       const id = randomUUID();
       await db.user.create({ data: { id, nickname: "微信用户", partnerId } });

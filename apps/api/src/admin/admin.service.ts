@@ -8,6 +8,8 @@ import { usCandidateInventory } from "./us-candidate-inventory";
 import { adminDeviceIdentifier, legacyNativeDeviceKey } from "../common/device-identity";
 import { deductCommercePaymentStock } from "../commerce/commerce-payment-stock";
 import { STORE_DOWNLOAD_KEY, parseStoreDownload } from "@saydian/app-contracts";
+import { availableAnalysisCredits } from "@saydian/health-domain";
+import { adjustMemberAnalysisCredits } from "./member-analysis-credits";
 import {
   BadRequestException,
   ConflictException,
@@ -914,6 +916,32 @@ export class AdminService {
       }
       throw error;
     }
+  }
+
+  async memberAnalysisCredits(
+    current: { role: string; roles?: string[] },
+    userId: string,
+  ) {
+    this.assertMemberAdministrator(current);
+    if (!isUuid(userId)) throw new BadRequestException("会员编号无效");
+    return this.prisma.$transaction(async (tx) => {
+      const member = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true },
+      });
+      if (!member) throw new NotFoundException("会员不存在");
+      return { remainingCredits: await availableAnalysisCredits(tx, member.id) };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  async adjustMemberAnalysisCredits(
+    current: { id: string; role: string; roles?: string[] },
+    userId: string,
+    requestId: string,
+    input: Record<string, unknown>,
+  ) {
+    this.assertMemberAdministrator(current);
+    return adjustMemberAnalysisCredits(this.prisma, current.id, userId, requestId, input);
   }
 
   async adjustMemberPoints(

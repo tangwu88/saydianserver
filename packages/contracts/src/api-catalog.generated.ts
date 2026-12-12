@@ -6703,6 +6703,80 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "AdminController.memberAnalysisCredits",
+      "method": "GET",
+      "path": "/api/saydian-app/admin/v1/members/:id/analysis-credits",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/admin.controller.ts",
+      "summary": "查看会员 AI 分析剩余次数",
+      "request": "id=会员UUID；仅SUPER_ADMIN",
+      "response": "{remainingCredits}；与会员健康大屏和心血管分析共用报告次数余额",
+      "dependency": "核心服务",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/admin.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "AdminController.adjustMemberAnalysisCredits",
+      "method": "POST",
+      "path": "/api/saydian-app/admin/v1/members/:id/analysis-credit-adjustments",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "in": "body",
+          "name": "*",
+          "type": "unknown",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/admin.controller.ts",
+      "summary": "人工增加或扣减会员 AI 分析次数",
+      "request": "id=会员UUID；{delta:非零整数,reason:2至200字,idempotencyKey:UUID}；仅SUPER_ADMIN",
+      "response": "{remainingCredits,repeated}；增加计入独立次数，扣减先用最早到期的有效权益，然后扣独立余额；余额不足、注销中或请求编号冲突返回409；流水和审计同事务",
+      "dependency": "核心服务",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/admin.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "AdminController.adjustMemberPoints",
       "method": "POST",
       "path": "/api/saydian-app/admin/v1/members/:id/points-adjustments",

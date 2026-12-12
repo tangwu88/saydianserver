@@ -18,6 +18,7 @@ import MemberHealthData from "../components/MemberHealthData.vue";
 import MemberSyncDiagnosticsDialog from "../components/MemberSyncDiagnosticsDialog.vue";
 import MemberCreateDialog from "../components/MemberCreateDialog.vue";
 import MemberHealthReportPanel from "../components/MemberHealthReportPanel.vue";
+import MemberAnalysisCredits from "../components/MemberAnalysisCredits.vue";
 import AdminHealthReportDialog from "../components/AdminHealthReportDialog.vue";
 import ContentImageField from "../components/ContentImageField.vue";
 import ProductGalleryField from "../components/ProductGalleryField.vue";
@@ -1799,6 +1800,7 @@ onBeforeUnmount(() => {
         <template v-if="resource === 'members'">
           <el-alert title="手机号、邮箱、密码或验证状态变更后，系统会注销该会员现有会话，会员需重新登录。联系方式发生变化时验证开关会自动关闭；请在确实完成人工核实后再开启。" type="warning" :closable="false" show-icon />
           <el-form-item label="会员编号"><el-input v-model="form.memberNo" disabled /></el-form-item>
+          <MemberAnalysisCredits v-if="dialogVisible && form.id" :key="form.id" :member-id="form.id" :create-request-key="adjustmentKey" />
           <el-divider content-position="left">会员填写的基本资料</el-divider>
           <el-form-item label="头像">
             <div style="display: flex; align-items: center; gap: 12px; width: 100%">

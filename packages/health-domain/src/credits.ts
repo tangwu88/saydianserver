@@ -11,25 +11,33 @@ export async function availableAnalysisCredits(
   tx: Prisma.TransactionClient,
   userId: string,
 ) {
-  const now = new Date();
+  return Math.max(0, await analysisCreditTotal(tx, userId, new Date()));
+}
+export function activeAnalysisMemberships(userId: string, now: Date) {
+  return {
+    userId,
+    status: "ACTIVE",
+    startsAt: { lte: now },
+    expiresAt: { gt: now },
+  } satisfies Prisma.HealthMembershipWhereInput;
+}
+export async function analysisCreditTotal(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  now: Date,
+) {
   const [standalone, memberships] = await Promise.all([
     tx.reportCreditLedger.aggregate({
       where: { userId, membershipId: null },
       _sum: { delta: true },
     }),
     tx.healthMembership.aggregate({
-      where: {
-        userId,
-        status: "ACTIVE",
-        startsAt: { lte: now },
-        expiresAt: { gt: now },
-      },
+      where: activeAnalysisMemberships(userId, now),
       _sum: { remainingCredits: true },
     }),
   ]);
-  return Math.max(
-    0,
-    (standalone._sum.delta || 0) + (memberships._sum.remainingCredits || 0),
+  return (
+    (standalone._sum.delta ?? 0) + (memberships._sum.remainingCredits ?? 0)
   );
 }
 export async function consumeAnalysisCredit(
@@ -52,10 +60,7 @@ export async function consumeAnalysisCredit(
   const now = new Date();
   const membership = await tx.healthMembership.findFirst({
     where: {
-      userId,
-      status: "ACTIVE",
-      startsAt: { lte: now },
-      expiresAt: { gt: now },
+      ...activeAnalysisMemberships(userId, now),
       remainingCredits: { gt: 0 },
     },
     orderBy: { expiresAt: "asc" },
