@@ -13,3 +13,19 @@
 - 初次类型检查补齐合成会员样例的必填昵称。首轮隔离测试改用校验过的官方 Node 24.22.3，解决桌面内置 Node 与 Rollup、Prisma 本机模块签名不匹配。为既有 JWT 测试提供隔离测试密钥，并统一服务对权限错误的异步语义。浏览器首轮发现通用错误遮盖了余额不足原因，修复只覆盖两个新增后台路由。全量测试首轮 Worker 测试替身未实现新增额度锁，补齐 SQL 调用和锁顺序断言。工具检查首轮缺少 PowerShell，后续使用校验过的 7.5.4 重跑。
 - 全量用例在 macOS 实体临时目录重跑通过，解决上传测试夹具经过系统临时路径软链接时的校验失败。`pnpm test` 共通过 2,785 项，默认跳过 151 项依赖各自数据库或集成环境的用例。`pnpm tools:test` 的工具、H5 流程和契约合计通过 160 项。`pnpm typecheck`、`pnpm build`、`pnpm api:docs:check`、`pnpm contracts:client:check`、运行制品校验、镜像层检查及 `git diff --check` 均通过。
 - 本机浏览器和数据库中的写入只针对合成账号。本轮交付开发分支，生产版本待发布。
+
+## 中国站发布与复测
+
+2026 年 12 月 12 日，北京时间。中国站双入口 `/health/ready` 和 `/global/health/ready` 均返回 `ready`，revision 为 `67ec9ac88dcc92551370e6a5d0991dc52817d0ad`。线上后台页面已加载次数调整控件，匿名读取接口返回 HTTP 401。美国站健康检查回读 revision `aed4a21a17c5704bddb187bc5c6ffe2d97f47b8d`。 [中国站发布记录](https://github.com/tangwu88/saydianserver/actions/runs/48942951324)
+
+自动部署在拉取 API 镜像时停滞。停止任务后，等待服务器释放发布锁。分块传输未收到首块回执，切换为 HTTPS 导入。一次备用探针误选旧制品编号，GitHub 校验返回 404。使用核对过的制品 16598524138 重新导入并验证原 CI 的 API、Worker 和后台镜像，再从服务器已有镜像发布该版本。 [CI 验证](https://github.com/tangwu88/saydianserver/actions/runs/48930744893) · [原镜像导入](https://github.com/tangwu88/saydianserver/actions/runs/48938916692)
+
+使用用户在模拟器登录的同一测试会员，逐项对照线上后台「会员与健康档案 → 编辑会员 → AI 分析次数」和 Say Ring Android 1.0.18（1370）「心血管健康 → AI 分析」。在后台硬刷新后执行调整，每次重新打开 App 的报告页读取余额。
+
+| 操作 | 线上后台 | Say Ring Android 模拟器 |
+| --- | ---: | ---: |
+| 初始 | 0 次 | 0 次 |
+| 增加 2 次 | 2 次 | 2 次 |
+| 扣减 2 次 | 0 次 | 0 次 |
+
+扣减后测试会员额度恢复至初始值。本次复测覆盖额度呈现和线上账本读写。
