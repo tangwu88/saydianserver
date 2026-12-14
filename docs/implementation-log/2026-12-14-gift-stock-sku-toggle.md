@@ -27,8 +27,20 @@
 - 初次辅助编辑因 PowerShell 引号和 Python 默认 GBK 解码失败，改为显式 UTF-8 文件编辑并核对差异；合成浏览器夹具改用 render 函数和可见开关容器点击后通过。未更改生产配置或弱化检查。
 - `tools/Publish-Change.ps1` 强制要求 main 并直接推送自动部署；本轮是独立功能分支，采用同等检查和显式文件列表提交，不调用该脚本触发上线。
 
-## 独立验收状态
+## 独立验收状态（提交源码时）
 
 本机没有可用 PostgreSQL 或 Docker。新增真实数据库并发测试须在 PR CI 的隔离 PostgreSQL 中通过，不能把本地跳过写成已通过。本轮未授权生产发布，未调整现网商品、SKU、库存或旧订单。云端验收结果另记，不将推送或本地构建视为已部署。
 
 - 复核时补充 ERP 禁用单向传播测试，随后重新运行文档检查、typecheck、全量 test 和 build。草稿 PR： https://github.com/tangwu88/saydianserver/pull/82 （不触发生产部署）。
+
+## 中国站发布结果
+
+用户随后明确要求“上线”，并在镜像传输等待后要求继续。PR #82 的完整 CI `49195604041` 成功后，以 `[deploy cn only]` 合入主线 `6f8dfc5036489059a06f69456a38440b1dc8a952`。主线与已验证 PR 的源码树一致，没有新增迁移。
+
+- 主线 CI `49206357082` 的 verify 作业成功，包含隔离 PostgreSQL 兑换事务与三个实际运行镜像检查；美国站发布跳过。增量包实测 217,401,363 字节，超过 8 MiB 上限，因此回退到原摘要拉取，原自动部署最终取消，不能将该次自动部署记作成功。
+- 备用导出 `49208483216` 成功，原始制品 `16715696308` 为 373,171,520 字节，ZIP SHA-256 为 `7b79c826a6aee7afe9672f85ed4b0004eb97893dcf174a1fb8327f33bf730a91`。备用导入 `49209400944` 成功，服务器确认三个原始镜像导入并核验完成，未重启应用。
+- 使用同一 SHA、`first_cutover=false`、`offline_images=true` 调用生产发布。最终 [Deploy production 49239814460](https://github.com/tangwu88/saydianserver/actions/runs/49239814460) 的 resolve/deploy 均成功；三个运行镜像均在本地核验通过，服务器发布用时 78 秒，数据库返回无待执行迁移。
+- 本地 `artifacts/verify-stock-production.ps1` 验收通过：`/health/ready` 与 `/global/health/ready` 均为 ready、database ok、revision `6f8dfc5036489059a06f69456a38440b1dc8a952`；后台首页、商品管理、下载页和商城首页均返回 200。
+- 实际发布的 `/admin/assets/index-3OyJXMRc.js` 返回 200，包含 SKU 启用列及“禁用后不可购买或兑换”说明。没有改写生产商品、库存、兑换卡或订单来做测试。生产真实卡片操作留给正常业务使用。
+- 公开回执、导入和发布日志保存在 ignored 的 `artifacts/gift-stock-production-receipt.json`、`gift-stock-import-actions.log`、`gift-stock-deploy-final.log`。曾准备私有 SSH 登录辅助窗口，但最终备用流程自行完成，不再需要该登录。
+- 本次仅补记部署证据到功能分支日志，不向 main 再次提交源码或触发重复发布。文档检查使用 `git diff --check`。
