@@ -336,8 +336,8 @@ async function performJushuitanProductImport(
         await tx.commerceSku.upsert({
           where: { erpSkuId: mapped.erpSkuId },
           create: { ...skuData, erpSkuId: mapped.erpSkuId, enabled: mapped.enabled },
-          // Re-importing an existing SKU must preserve the administrator's sale gate.
-          update: skuData,
+          // ERP may close an existing SKU, but must never reopen a locally closed one.
+          update: { ...skuData, ...(mapped.enabled ? {} : { enabled: false }) },
         });
       }
       await tx.commerceSku.updateMany({

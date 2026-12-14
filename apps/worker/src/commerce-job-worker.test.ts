@@ -2,19 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 import { CommerceJobWorker, jstGatewaySign, jstSign, mapJstProduct } from "./commerce-job-worker";
 
 describe("integrated Jushuitan adapter", () => {
-  it("preserves the local SKU sale gate through ERP product and inventory refreshes", async () => {
+  it.each([0, 1])("never reopens a local SKU gate and honors ERP disabling (%i)", async (enabled) => {
     const prisma: any = {
       commerceProduct: { findUnique: vi.fn().mockResolvedValue({ source: "ERP" }), upsert: vi.fn().mockResolvedValue({ id: "p" }) },
       commerceSku: { findUnique: vi.fn().mockResolvedValue({ enabled: false, product: { source: "ERP" } }), upsert: vi.fn(), updateMany: vi.fn() },
     };
     const worker = new CommerceJobWorker(prisma) as any;
     worker.settings = vi.fn().mockResolvedValue({ paths: { sku: "products", inventory: "inventory" } });
-    worker.call = vi.fn().mockResolvedValueOnce({ datas: [{ i_id: "I1", sku_id: "S1", enabled: true, sale_price: 99 }] })
+    worker.call = vi.fn().mockResolvedValueOnce({ datas: [{ i_id: "I1", sku_id: "S1", enabled, sale_price: 99 }] })
       .mockResolvedValueOnce({ datas: [{ sku_id: "S1", avl_qty: 20 }] });
     await worker.syncProducts({});
     const upsert = prisma.commerceSku.upsert.mock.calls[0][0];
-    expect(upsert.create).toMatchObject({ enabled: true });
-    expect(upsert.update).not.toHaveProperty("enabled");
+    expect(upsert.create).toMatchObject({ enabled: enabled === 1 });
+    if (enabled) expect(upsert.update).not.toHaveProperty("enabled");
+    else expect(upsert.update).toHaveProperty("enabled", false);
     expect(prisma.commerceSku.updateMany).toHaveBeenCalledWith({ where: { erpSkuId: "S1", product: { source: "ERP" } }, data: { stock: 20 } });
   });
   it("uploads a gift as zero cash with the original SKU and a stable gift remark", async () => {
