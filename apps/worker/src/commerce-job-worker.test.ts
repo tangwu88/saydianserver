@@ -2,6 +2,21 @@ import { describe, expect, it, vi } from "vitest";
 import { CommerceJobWorker, jstGatewaySign, jstSign, mapJstProduct } from "./commerce-job-worker";
 
 describe("integrated Jushuitan adapter", () => {
+  it("preserves the local SKU sale gate through ERP product and inventory refreshes", async () => {
+    const prisma: any = {
+      commerceProduct: { findUnique: vi.fn().mockResolvedValue({ source: "ERP" }), upsert: vi.fn().mockResolvedValue({ id: "p" }) },
+      commerceSku: { findUnique: vi.fn().mockResolvedValue({ enabled: false, product: { source: "ERP" } }), upsert: vi.fn(), updateMany: vi.fn() },
+    };
+    const worker = new CommerceJobWorker(prisma) as any;
+    worker.settings = vi.fn().mockResolvedValue({ paths: { sku: "products", inventory: "inventory" } });
+    worker.call = vi.fn().mockResolvedValueOnce({ datas: [{ i_id: "I1", sku_id: "S1", enabled: true, sale_price: 99 }] })
+      .mockResolvedValueOnce({ datas: [{ sku_id: "S1", avl_qty: 20 }] });
+    await worker.syncProducts({});
+    const upsert = prisma.commerceSku.upsert.mock.calls[0][0];
+    expect(upsert.create).toMatchObject({ enabled: true });
+    expect(upsert.update).not.toHaveProperty("enabled");
+    expect(prisma.commerceSku.updateMany).toHaveBeenCalledWith({ where: { erpSkuId: "S1", product: { source: "ERP" } }, data: { stock: 20 } });
+  });
   it("uploads a gift as zero cash with the original SKU and a stable gift remark", async () => {
     const order = { id: "gift-order", orderNo: "GD1", userId: "gift-member", executionOwner: "NEW_SYSTEM", status: "PAID", giftCardSerial: "GN001", createdAt: new Date(), province: "广东省", city: "深圳市", district: "南山区", addressDetail: "合成地址", recipientName: "合成会员", recipientMobile: "13800138000", payableCents: 0, shippingCents: 0, adminRemark: "仓库备注", items: [{ id: "gift-line", skuId: "system-sku", erpSkuIdSnapshot: "ERP-SKU", nameSnapshot: "礼品", specificationSnapshot: "8号", quantity: 1, unitPriceCents: 68000, totalCents: 68000 }], paymentIntents: [{ paymentNo: "GP1", paidAt: new Date(), channel: "GIFT_REDEMPTION", amountCents: 0 }] };
     const worker = new CommerceJobWorker({ commerceOrder: { findUnique: vi.fn().mockResolvedValue(order), update: vi.fn() } } as any) as any;

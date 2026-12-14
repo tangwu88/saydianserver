@@ -73,6 +73,9 @@ describe("commerce administration", () => {
     for (const invalid of [null, [{ ...edit, id: "foreign" }], [edit, edit], [{ ...edit, updatedAt: "bad-date" }], [{ ...edit, specification: {} }], [{ ...edit, erpSkuId: "new-binding" }], [{ ...edit, stock: 99 }]]) {
       await expect(service.saveCommerceProduct("p", { skuDetails: invalid })).rejects.toThrow();
     }
+    await service.saveCommerceProduct("p", { skuDetails: [{ id: "s", updatedAt: updatedAt.toISOString(), enabled: false }] });
+    expect(tx.commerceSku.updateMany).toHaveBeenLastCalledWith({ where: { id: "s", productId: "p", updatedAt }, data: { enabled: false } });
+    await expect(service.saveCommerceProduct("p", { skuDetails: [{ ...edit, enabled: "false" }] })).rejects.toThrow("布尔值");
     await expect(service.saveCommerceProduct("p", { skuDetails: [edit], skuImages: [] })).rejects.toThrow("不能同时");
     tx.commerceSku.updateMany.mockResolvedValueOnce({ count: 0 });
     await expect(service.saveCommerceProduct("p", { skuDetails: [edit] })).rejects.toThrow("已被更新");
@@ -98,6 +101,10 @@ describe("commerce administration", () => {
     });
     expect(tx.commerceProduct.update).toHaveBeenCalledWith({ where: { id: "p" }, data: { updatedAt: expect.any(Date) } });
     expect(result).toBe(saved);
+    await new AdminService(prisma as any, {} as any).quickUpdateCommerceProductSkus("p", {
+      skus: [{ id: "s", updatedAt: updatedAt.toISOString(), salePriceCents: 149800, stock: 20, enabled: false }],
+    });
+    expect(tx.commerceSku.updateMany).toHaveBeenLastCalledWith({ where: { id: "s", productId: "p", updatedAt }, data: { salePriceCents: 149800, stock: 20, enabled: false } });
   });
   it("rejects foreign, duplicate, invalid and stale SKU adjustments", async () => {
     const updatedAt = new Date("2026-09-11T08:00:00.000Z");
@@ -115,6 +122,7 @@ describe("commerce administration", () => {
     await expect(service.quickUpdateCommerceProductSkus("p", { skus: [{ ...valid, id: "foreign" }] })).rejects.toThrow("不属于");
     await expect(service.quickUpdateCommerceProductSkus("p", { skus: [valid, valid] })).rejects.toThrow("重复");
     await expect(service.quickUpdateCommerceProductSkus("p", { skus: [{ ...valid, salePriceCents: 0 }] })).rejects.toThrow("销售价格");
+    await expect(service.quickUpdateCommerceProductSkus("p", { skus: [{ ...valid, enabled: "false" }] })).rejects.toThrow("布尔值");
     await expect(service.quickUpdateCommerceProductSkus("p", { skus: [valid] })).rejects.toThrow("已被更新");
     expect(tx.commerceProduct.update).not.toHaveBeenCalled();
     expect(tx.commerceProduct.findUniqueOrThrow).not.toHaveBeenCalled();

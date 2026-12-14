@@ -833,7 +833,7 @@ async function openEdit(row: Row): Promise<void> {
   const nextForm: Row = {
     ...row,
     roles: Array.isArray(row.roles) && row.roles.length ? [...row.roles] : [row.role ?? "READ_ONLY"],
-    skus: Array.isArray(row.skus) ? row.skus.map((sku: Row) => ({ ...sku, _originalStock: Number(sku.stock ?? 0), _originalImage: String(sku.image ?? ""), _originalSpecification: String(sku.specification ?? "") })) : [],
+    skus: Array.isArray(row.skus) ? row.skus.map((sku: Row) => ({ ...sku, _originalStock: Number(sku.stock ?? 0), _originalEnabled: sku.enabled !== false, _originalImage: String(sku.image ?? ""), _originalSpecification: String(sku.specification ?? "") })) : [],
     _isNew: false,
     publicConfigText: row.publicConfig ? JSON.stringify(row.publicConfig, null, 2) : "{}",
     secretsText: "",
@@ -952,7 +952,7 @@ async function loadCommerceProductBySku(): Promise<void> {
       _erpLookupPending: false,
       _erpSnapshotText: product.erpLookup ? JSON.stringify(product.erpLookup, null, 2) : "",
       _zeroStockSkuCount: Array.isArray(product.erpLookup?.zeroStockSkuIds) ? product.erpLookup.zeroStockSkuIds.length : 0,
-      skus: product.skus.map((entry: Row) => ({ ...entry, _originalImage: String(entry.image ?? ""), _originalSpecification: String(entry.specification ?? "") })),
+      skus: product.skus.map((entry: Row) => ({ ...entry, _originalEnabled: entry.enabled !== false, _originalImage: String(entry.image ?? ""), _originalSpecification: String(entry.specification ?? "") })),
       galleryText: Array.isArray(product.gallery) ? product.gallery.join("\n") : "",
       tagsText: Array.isArray(product.tags) ? product.tags.join("，") : "",
     };
@@ -1257,12 +1257,13 @@ function payloadForResource(current: string, source: Row): Row {
           .map((sku: Row) => ({
             id: sku.id,
             updatedAt: sku.updatedAt,
+            ...((sku.enabled !== false) !== (sku._originalEnabled !== false) ? { enabled: sku.enabled !== false } : {}),
             ...(String(sku.image ?? "").trim() !== String(sku._originalImage ?? "").trim()
               ? { image: String(sku.image ?? "").trim() || null } : {}),
             ...(String(sku.specification ?? "").trim() !== String(sku._originalSpecification ?? "").trim()
               ? { specification: String(sku.specification ?? "").trim() || null } : {}),
           }))
-          .filter((sku: Row) => "image" in sku || "specification" in sku)
+          .filter((sku: Row) => "image" in sku || "specification" in sku || "enabled" in sku)
       : [];
     return {
       ...pick(source, fields["commerce-products"]!),
@@ -1967,7 +1968,7 @@ onBeforeUnmount(() => {
                   <el-table-column label="库存" width="130"
                     ><template #default="scope"><el-input-number v-if="form.source === 'LOCAL'" v-model="scope.row.stock" :min="Math.min(0, scope.row._originalStock ?? 0)" controls-position="right" style="width: 105px" /><span v-else>{{ scope.row.stock }}</span></template
                   ></el-table-column>
-                  <el-table-column v-if="form.source === 'LOCAL'" label="启用" width="65"
+                  <el-table-column label="启用" width="85"
                     ><template #default="scope"><el-switch v-model="scope.row.enabled" /></template
                   ></el-table-column>
                 </el-table>

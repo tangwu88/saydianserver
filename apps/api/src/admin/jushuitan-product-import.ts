@@ -331,12 +331,12 @@ async function performJushuitanProductImport(
           costPriceCents: mapped.costPriceCents,
           stock: stockBySku.get(mapped.erpSkuId)!,
           weightGrams: mapped.weightGrams,
-          enabled: mapped.enabled,
           erpModifiedAt: mapped.modifiedAt,
         };
         await tx.commerceSku.upsert({
           where: { erpSkuId: mapped.erpSkuId },
-          create: { ...skuData, erpSkuId: mapped.erpSkuId },
+          create: { ...skuData, erpSkuId: mapped.erpSkuId, enabled: mapped.enabled },
+          // Re-importing an existing SKU must preserve the administrator's sale gate.
           update: skuData,
         });
       }

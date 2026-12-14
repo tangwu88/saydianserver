@@ -281,6 +281,10 @@ describe("administrator direct Jushuitan product import", () => {
       }),
     );
     expect(h.tx.commerceSku.upsert).toHaveBeenCalledTimes(2);
+    for (const [write] of h.tx.commerceSku.upsert.mock.calls as unknown as [{ create: Record<string, unknown>; update: Record<string, unknown> }][]) {
+      expect(write.create.enabled).toBe(true);
+      expect(write.update).not.toHaveProperty("enabled");
+    }
     expect(h.tx.commerceSku.upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({
         create: expect.objectContaining({

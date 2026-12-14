@@ -347,7 +347,7 @@ export class CommerceJobWorker {
             salePriceCents: mapped.salePriceCents,
             marketPriceCents: mapped.marketPriceCents,
             costPriceCents: mapped.costPriceCents,
-            enabled: mapped.enabled,
+            // Existing SKU availability is a local administrator-controlled sale gate.
             weightGrams: mapped.weightGrams,
             erpModifiedAt: mapped.modifiedAt,
           },

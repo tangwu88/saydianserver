@@ -46,6 +46,21 @@ function harness() {
 }
 
 describe("product SKU quick editor", () => {
+  it("disables an ERP SKU without changing its price, stock or image", async () => {
+    const h = harness();
+    h.startEditing();
+    h.drafts.value[0].enabled = false;
+    await h.saveAdjustments();
+    expect(h.api.patch).toHaveBeenCalledWith("/commerce-products/product-1/skus", { skus: [{
+      id: "sku-1", updatedAt: "2026-09-11T08:00:00.000Z", salePriceCents: 149800, stock: 0, image: null, enabled: false,
+    }] });
+    h.product.skus[0] = { ...h.product.skus[0]!, enabled: false } as any;
+    h.startEditing();
+    expect(h.drafts.value[0].enabled).toBe(false);
+    h.drafts.value[0].enabled = true;
+    await h.saveAdjustments();
+    expect(h.api.patch).toHaveBeenLastCalledWith(expect.any(String), { skus: [expect.objectContaining({ enabled: true })] });
+  });
   it("preserves backorder debt while editing an image and rejects fabricated negative stock", async () => {
     const h = harness(); h.product.skus[0]!.stock = -2;
     h.startEditing(); h.drafts.value[0].image = "https://cdn.example.invalid/watch.png";
@@ -68,7 +83,7 @@ describe("product SKU quick editor", () => {
     });
     expect(h.emit).toHaveBeenCalledWith("saved", expect.objectContaining({ id: "product-1" }));
     expect(h.editing.value).toBe(false);
-    expect(h.ElMessage.success).toHaveBeenCalledWith("SKU 图片、售价和库存已更新");
+    expect(h.ElMessage.success).toHaveBeenCalledWith("SKU 状态、图片、售价和库存已更新");
   });
 
   it("keeps the editor open and skips the request for invalid values", async () => {
@@ -87,7 +102,7 @@ describe("product SKU quick editor", () => {
     await h.saveAdjustments();
     expect(h.api.patch).not.toHaveBeenCalled();
     expect(h.editing.value).toBe(true);
-    expect(h.ElMessage.error).toHaveBeenCalledWith("SKU 图片、售价和库存没有变化");
+    expect(h.ElMessage.error).toHaveBeenCalledWith("SKU 状态、图片、售价和库存没有变化");
   });
 
   it("submits an uploaded SKU image without requiring a price or stock change", async () => {
