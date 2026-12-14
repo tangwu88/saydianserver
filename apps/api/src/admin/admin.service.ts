@@ -2251,18 +2251,22 @@ export class AdminService {
             const expectedUpdatedAt = new Date(String(sku.updatedAt ?? ""));
             if (Number.isNaN(expectedUpdatedAt.valueOf()))
               throw new BadRequestException("SKU版本无效，请刷新后重试");
-            const details: { image?: string | null; specification?: string | null } = {};
+            const details: { image?: string | null; specification?: string | null; enabled?: boolean } = {};
             if (body.skuDetails !== undefined) {
-              if (Object.keys(sku).some((key) => !["id", "updatedAt", "image", "specification"].includes(key)))
-                throw new BadRequestException("SKU资料仅支持修改规格名称和图片");
+              if (Object.keys(sku).some((key) => !["id", "updatedAt", "image", "specification", "enabled"].includes(key)))
+                throw new BadRequestException("SKU资料仅支持修改规格名称、图片和启用状态");
               if (sku.specification !== undefined) {
                 if (sku.specification !== null && typeof sku.specification !== "string")
                   throw new BadRequestException("规格名称必须是文本");
                 details.specification = nullableText(sku.specification);
               }
               if (sku.image !== undefined) details.image = nullableText(sku.image);
+              if (sku.enabled !== undefined) {
+                if (typeof sku.enabled !== "boolean") throw new BadRequestException("SKU启用状态必须是布尔值");
+                details.enabled = sku.enabled;
+              }
               if (!Object.keys(details).length)
-                throw new BadRequestException("请填写要修改的规格名称或图片");
+                throw new BadRequestException("请填写要修改的规格名称、图片或启用状态");
             } else {
               // Preserve the existing image-only request contract for cached clients.
               details.image = nullableText(sku.image);
@@ -2428,9 +2432,11 @@ export class AdminService {
       const expectedUpdatedAt = new Date(String(sku.updatedAt ?? ""));
       if (Number.isNaN(expectedUpdatedAt.valueOf()))
         throw new BadRequestException("SKU版本无效，请刷新后重试");
+      if (sku.enabled !== undefined && typeof sku.enabled !== "boolean") throw new BadRequestException("SKU启用状态必须是布尔值");
       return {
         id,
         expectedUpdatedAt,
+        ...(sku.enabled !== undefined ? {enabled: sku.enabled as boolean} : {}),
         salePriceCents: integerCents(sku.salePriceCents, "销售价格", 1),
         stock: editableStock(sku.stock, product.skus.find(item => item.id === id)?.stock),
         image: Object.prototype.hasOwnProperty.call(sku, "image")
@@ -2449,6 +2455,7 @@ export class AdminService {
           },
           data: {
             salePriceCents: adjustment.salePriceCents,
+            ...(adjustment.enabled !== undefined ? {enabled: adjustment.enabled} : {}),
             stock: adjustment.stock,
             ...(adjustment.image !== undefined ? { image: adjustment.image } : {}),
           },

@@ -15,6 +15,8 @@ type SkuDraft = {
   stock: number | undefined;
   originalSalePriceCents: number;
   originalStock: number;
+  enabled: boolean;
+  originalEnabled: boolean;
   originalImage: string;
   updatedAt: string;
 };
@@ -50,6 +52,8 @@ function startEditing(): void {
     stock: Number.isSafeInteger(Number(sku.stock)) ? Number(sku.stock) : undefined,
     originalSalePriceCents: Number(sku.salePriceCents),
     originalStock: Number(sku.stock),
+    enabled: sku.enabled !== false,
+    originalEnabled: sku.enabled !== false,
     originalImage: String(sku.image ?? ""),
     updatedAt: String(sku.updatedAt ?? ""),
   }));
@@ -86,9 +90,10 @@ async function saveAdjustments(): Promise<void> {
       const stock = validStock(sku.stock, sku.originalStock);
       const image = sku.image.trim();
       return { id: sku.id, updatedAt: sku.updatedAt, salePriceCents, stock, image: image || null,
-        changed: salePriceCents !== sku.originalSalePriceCents || stock !== sku.originalStock || image !== sku.originalImage };
+        ...(sku.enabled !== sku.originalEnabled ? {enabled:sku.enabled} : {}),
+        changed: sku.enabled !== sku.originalEnabled || salePriceCents !== sku.originalSalePriceCents || stock !== sku.originalStock || image !== sku.originalImage };
     }).filter((sku) => sku.changed).map(({ changed: _changed, ...sku }) => sku);
-    if (!skus.length) throw new Error("SKU 图片、售价和库存没有变化");
+    if (!skus.length) throw new Error("SKU 状态、图片、售价和库存没有变化");
     const saved = responseData<Row>(await api.patch(
       `/commerce-products/${encodeURIComponent(String(props.product.id ?? ""))}/skus`,
       { skus },
@@ -96,7 +101,7 @@ async function saveAdjustments(): Promise<void> {
     editing.value = false;
     drafts.value = [];
     emit("saved", saved);
-    ElMessage.success("SKU 图片、售价和库存已更新");
+    ElMessage.success("SKU 状态、图片、售价和库存已更新");
   } catch (error) {
     ElMessage.error(error instanceof Error && !("response" in error) ? error.message : readableError(error));
   } finally {
@@ -110,7 +115,7 @@ async function saveAdjustments(): Promise<void> {
     <div class="section-heading">
       <div>
         <h3>SKU 与库存</h3>
-        <small v-if="!editing">修改后会立即影响商城售价和可售库存</small>
+        <small v-if="!editing">保存后立即生效；禁用后不可购买或兑换，ERP 同步不会重新启用</small>
       </div>
       <div v-if="canEdit && !editing"><ProductErpAssignmentRepair v-if="product.source === 'ERP'" :key="product.id" :product-id="product.id" @saved="emit('saved', $event)" /><el-button type="primary" plain size="small" @click="startEditing">快速修改</el-button></div>
     </div>
@@ -125,6 +130,7 @@ async function saveAdjustments(): Promise<void> {
     />
 
     <el-table :data="displayRows" border>
+      <el-table-column label="SKU启用" width="110"><template #default="scope"><el-switch v-if="editing" v-model="scope.row.enabled" :aria-label="`${scope.row.erpSkuId} 启用`" /><el-tag v-else>{{scope.row.enabled !== false ? '启用' : '已禁用'}}</el-tag></template></el-table-column>
       <el-table-column prop="erpSkuId" :label="skuCodeLabel" min-width="140" />
       <el-table-column prop="specification" label="规格" min-width="120" />
       <el-table-column label="规格图片" min-width="270">

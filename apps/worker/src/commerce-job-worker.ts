@@ -347,7 +347,8 @@ export class CommerceJobWorker {
             salePriceCents: mapped.salePriceCents,
             marketPriceCents: mapped.marketPriceCents,
             costPriceCents: mapped.costPriceCents,
-            enabled: mapped.enabled,
+            // ERP may close an existing SKU, but must never reopen a locally closed one.
+            ...(mapped.enabled ? {} : { enabled: false }),
             weightGrams: mapped.weightGrams,
             erpModifiedAt: mapped.modifiedAt,
           },

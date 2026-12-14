@@ -8562,8 +8562,8 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/admin/admin.controller.ts",
       "summary": "快速修改商品SKU售价与库存",
-      "request": "id=商品UUID；{skus:[{id:SKU UUID,updatedAt:当前更新时间,salePriceCents:整数分,stock:非负整数，或原样保留当前超卖负数}]}；每次1至100条",
-      "response": "原子更新并返回商品；版本过期409且不部分保存；ERP商品后续同步可能覆盖手工值",
+      "request": "id=商品UUID；{skus:[{id:SKU UUID,updatedAt:当前更新时间,salePriceCents:整数分,stock:非负整数，或原样保留当前超卖负数,image?,enabled?:boolean}]}；每次1至100条",
+      "response": "原子更新并返回商品；版本过期409且不部分保存；ERP商品后续同步可能覆盖售价/库存/图片；本地禁用不会被ERP同步重新开启；ERP禁用仍会关闭SKU",
       "dependency": "主库商城/聚水潭",
       "successStatus": 200,
       "contract": {
@@ -8603,8 +8603,8 @@ export const apiCatalog: ApiCatalog = {
       "envelope": "v2",
       "source": "apps/api/src/admin/admin.controller.ts",
       "summary": "编辑商品展示资料",
-      "request": "id=商品UUID；{displayName?,subtitle?,brand?,categoryId?,coverImage?,gallery?,detailHtml?,tags?,status?,featured?,sort?,localArchived?,skuDetails?:[{id,updatedAt,specification?,image?}]}；ERP规格资料最多100条，仅提交变更字段；兼容旧skuImages图片请求，二者不能同时提交",
-      "response": "原子保存展示资料及ERP规格名称/图片；SKU归属与更新时间须匹配，冲突409整单回滚；不修改ERP编码、SKU绑定、售价和库存；后续ERP商品资料同步可能覆盖手工规格名称",
+      "request": "id=商品UUID；{displayName?,subtitle?,brand?,categoryId?,coverImage?,gallery?,detailHtml?,tags?,status?,featured?,sort?,localArchived?,skuDetails?:[{id,updatedAt,specification?,image?,enabled?:boolean}]}；ERP规格资料最多100条，仅提交变更字段；兼容旧skuImages图片请求，二者不能同时提交",
+      "response": "原子保存展示资料及ERP规格名称/图片/启用状态；SKU归属与更新时间须匹配，冲突409整单回滚；不修改ERP编码、SKU绑定、售价和库存；后续ERP商品资料同步可能覆盖手工规格名称；SKU本地禁用不会被ERP同步重新开启；ERP禁用仍会关闭SKU",
       "dependency": "主库商城/聚水潭",
       "successStatus": 200,
       "contract": {
@@ -30386,7 +30386,7 @@ export const apiCatalog: ApiCatalog = {
       "source": "apps/api/src/gifts/gift.controller.ts",
       "summary": "预览免费礼品兑换",
       "request": "{token,skuId,addressId}",
-      "response": "商品和地址快照、fingerprint、数量1、实付和运费0",
+      "response": "商品和地址快照、fingerprint、数量1、实付和运费0；ERP与本地SKU均须启用且库存大于0；缺货409，卡片不消耗",
       "dependency": "主库礼品兑换；鉴权、分维度限频和不可变交易记录",
       "successStatus": 201,
       "contract": {

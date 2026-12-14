@@ -331,13 +331,13 @@ async function performJushuitanProductImport(
           costPriceCents: mapped.costPriceCents,
           stock: stockBySku.get(mapped.erpSkuId)!,
           weightGrams: mapped.weightGrams,
-          enabled: mapped.enabled,
           erpModifiedAt: mapped.modifiedAt,
         };
         await tx.commerceSku.upsert({
           where: { erpSkuId: mapped.erpSkuId },
-          create: { ...skuData, erpSkuId: mapped.erpSkuId },
-          update: skuData,
+          create: { ...skuData, erpSkuId: mapped.erpSkuId, enabled: mapped.enabled },
+          // ERP may close an existing SKU, but must never reopen a locally closed one.
+          update: { ...skuData, ...(mapped.enabled ? {} : { enabled: false }) },
         });
       }
       await tx.commerceSku.updateMany({

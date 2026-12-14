@@ -1414,6 +1414,25 @@ describe("content category number and association editor", () => {
 });
 
 describe("administrator commerce and service editor improvements", () => {
+  it("changes only the selected ERP SKU sale gate and can re-enable it", async () => {
+    const h = harness();
+    h.route.params.resource = "commerce-products";
+    h.api.get.mockResolvedValue({ data: { data: [] } });
+    await h.openEdit({ id: "p", source: "ERP", skus: [
+      { id: "enabled", enabled: true, stock: 0, updatedAt: "2026-12-14T00:00:00Z" },
+      { id: "disabled", enabled: false, stock: 3, updatedAt: "2026-12-14T00:00:00Z" },
+    ] });
+    expect(h.payloadForResource("commerce-products", h.form.value)).not.toHaveProperty("skuDetails");
+    h.form.value.skus[0].enabled = false;
+    expect(h.payloadForResource("commerce-products", h.form.value).skuDetails).toEqual([
+      { id: "enabled", updatedAt: "2026-12-14T00:00:00Z", enabled: false },
+    ]);
+    h.form.value.skus[0].enabled = true;
+    h.form.value.skus[1].enabled = true;
+    expect(h.payloadForResource("commerce-products", h.form.value).skuDetails).toEqual([
+      { id: "disabled", updatedAt: "2026-12-14T00:00:00Z", enabled: true },
+    ]);
+  });
   it("offers product, gallery and SKU uploads and sends only changed ERP SKU images", () => {
     const h = harness();
     const payload = h.payloadForResource("commerce-products", {

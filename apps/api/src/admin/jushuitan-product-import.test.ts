@@ -174,6 +174,20 @@ describe("administrator direct Jushuitan product import", () => {
       ]),
     ).rejects.toThrow("唯一款式编码");
   });
+  it.each([0, 1])("preserves local closure on re-import while honoring ERP disabling (%i)", async (enabled) => {
+    const h = fixture({ apiBase: "https://openapi.jushuitan.com" });
+    h.tx.commerceSku.findUnique.mockResolvedValue({ enabled: false, product: { source: "ERP", erpItemId: product.i_id } } as any);
+    const row = { ...product, enabled };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(providerResponse({ code: 0, data: { datas: [row] } }))
+      .mockResolvedValueOnce(providerResponse({ code: 0, data: { datas: [row] } }))
+      .mockResolvedValueOnce(providerResponse({ code: 0, data: { datas: [inventory] } })));
+    await importJushuitanProductBySku(h.prisma as any, h.secrets as any, { sku: product.sku_id });
+    const write = h.tx.commerceSku.upsert.mock.calls[0]![0] as any;
+    expect(write.create.enabled).toBe(enabled === 1);
+    if (enabled) expect(write.update).not.toHaveProperty("enabled");
+    else expect(write.update.enabled).toBe(false);
+  });
   it("queries the configured V2 product and inventory APIs by exact SKU before importing", async () => {
     const h = fixture({
       apiBase: "https://openapi.jushuitan.com",
@@ -281,6 +295,10 @@ describe("administrator direct Jushuitan product import", () => {
       }),
     );
     expect(h.tx.commerceSku.upsert).toHaveBeenCalledTimes(2);
+    for (const [write] of h.tx.commerceSku.upsert.mock.calls as unknown as [{ create: Record<string, unknown>; update: Record<string, unknown> }][]) {
+      expect(write.create.enabled).toBe(true);
+      expect(write.update).not.toHaveProperty("enabled");
+    }
     expect(h.tx.commerceSku.upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({
         create: expect.objectContaining({

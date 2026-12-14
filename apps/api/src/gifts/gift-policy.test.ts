@@ -12,7 +12,7 @@ import {
 } from "./gift-policy";
 import { GiftAdminController } from "./gift.controller";
 describe("gift credentials and authorization", () => {
-  it("allows ERP replenishment while keeping local stock bounded and estimates dispatch per SKU", () => {
+  it("requires positive stock for both ERP and LOCAL gifts", () => {
     for (const source of ["ERP", "LOCAL"]) {
       expect(giftAvailability(source, 1)).toEqual({
         redeemable: true,
@@ -20,7 +20,7 @@ describe("gift credentials and authorization", () => {
       });
       for (const stock of [0, -3])
         expect(giftAvailability(source, stock)).toEqual({
-          redeemable: source === "ERP",
+          redeemable: false,
           estimatedDispatchDays: 7,
         });
     }
