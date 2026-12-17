@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { realmTestModules } from "./h5-realm-fixture.mjs";
+import { realmTestModules, ringAppearanceFixture } from "./h5-realm-fixture.mjs";
 const repo = process.env.H5_TEST_REPO || resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const candidate = process.env.H5_CANDIDATE_ROOT || "";
 const ts = createRequire(resolve(repo, "apps/api/package.json"))("typescript");
@@ -229,6 +229,7 @@ function checkoutFixture(options = {}) {
   function page() {
     const doc = h.documentInstance();
     const handles = evaluate(script, { uni: doc.uni, setInterval: () => 1, clearInterval() {}, setTimeout: callback => { callback(); return 1; } }, {
+      "../../ring-appearance": ringAppearanceFixture(),
       "../../realm": doc.realm,
       "vue": { ref: value => ({ value }), computed: callback => ({ get value() { return callback(); } }) },
       "@dcloudio/uni-app": { onShow() {}, onHide() {}, onUnload() {} },

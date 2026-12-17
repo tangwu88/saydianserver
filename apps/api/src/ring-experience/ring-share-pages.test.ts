@@ -54,12 +54,13 @@ it('opens the same published product from a text or webpage card and names unava
   expect(shop.publicGet).toHaveBeenCalledWith('/storefront/products/2ec22b2c-fecd-4138-a885-7b5d8c9a3d22');
   expect(active.body()).toContain('<title>W8 “Ultra” &amp; Co · Say Ring</title>');
   expect(active.body()).toContain('property="og:title" content="W8 “Ultra” &amp; Co · Say Ring"');
-  expect(active.body()).toContain('href="/global/saidian-mall/#/pages/product/index?id=2ec22b2c-fecd-4138-a885-7b5d8c9a3d22"');
+  expect(active.body()).toContain('href="/global/saidian-mall/?source=say-ring#/pages/product/index?id=2ec22b2c-fecd-4138-a885-7b5d8c9a3d22"');
   const missing=capture();
   await controller.page('ac2a0b63-62c2-4431-abf3-3fa3974a2407','zh-CN',missing.response);
   expect(missing.status).toHaveBeenCalledWith(404);
   expect(missing.body()).toContain('<title>商品已下架或不存在 · Say Ring</title>');
   expect(missing.body()).not.toContain('location.replace');
+  expect(missing.body()).toContain('href="/global/saidian-mall/?source=say-ring"');
   const malformed=capture();
   await controller.page('missing-id','en',malformed.response);
   expect(malformed.status).toHaveBeenCalledWith(404);

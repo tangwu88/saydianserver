@@ -18,8 +18,12 @@ export function bridgeGlobalOAuth() {
   history.replaceState(history.state, "", mallConfig.publicBase + "#/pages/login/index");
   try {
     const context = consumeOAuthContext(sessionStorage, state);
-    if (!callbackPath || providerError || !code || code.length > 1024 || /[\s\x00-\x1f]/.test(code)) throw new Error("微信授权已取消或返回无效，请重新授权");
+    if (!callbackPath) throw new Error("微信授权已取消或返回无效，请重新授权");
     if (context.sessionStamp !== mallOAuthSessionStamp()) throw new Error("账号已切换，请重新发起微信授权");
+    if (context.sayRing === true && mallConfig.publicBase === "/global/saidian-mall/") {
+      history.replaceState(history.state, "", mallConfig.publicBase + "?source=say-ring#/pages/login/index");
+    }
+    if (providerError || !code || code.length > 1024 || /[\s\x00-\x1f]/.test(code)) throw new Error("微信授权已取消或返回无效，请重新授权");
     pending = { context, code };
   } catch (error) { pending = { error: error instanceof Error ? error.message : "微信授权失败，请重试" }; }
   return true;

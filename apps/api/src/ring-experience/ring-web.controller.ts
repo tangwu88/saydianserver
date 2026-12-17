@@ -7,6 +7,32 @@ import { cnRingProduct, ringProduct, type RingProduct } from "./ring-contract";
 import { shareClient, shareLayout, shareStyles } from "./ring-share-web";
 import { escapeShareHtml, shareLanguage } from "./ring-share-presentation";
 
+// Only appended for Say Ring, never for the separate SayDian CN client.
+const ringStyles = `
+body[data-mode] { background:#f3f7f6; color:#162d31; padding:clamp(14px,4.5vw,36px); min-height:100svh }
+body[data-mode] main { --ink:#162d31; --muted:#586d71; --paper:white; --line:#e0eae7; overflow-wrap:anywhere }
+body:not([data-mode=share]) main { border:1px solid #e0eae7; border-radius:20px; padding:clamp(18px,5vw,32px) }
+body[data-mode] header { font-weight:680; color:#126a64 }
+body[data-mode] .brand-ring { background:#dbefeb; border-color:#126a64 }
+body[data-mode] .share-hero { border-radius:20px; padding:clamp(18px,5vw,30px) }
+body[data-mode] .share-from { font-size:1rem; font-weight:600 }
+body[data-mode] .share-note blockquote { white-space:pre-wrap; text-wrap:pretty }
+body[data-mode] #fields { gap:10px }
+body[data-mode] #fields dd { font-variant-numeric:tabular-nums }
+body[data-mode] .share-reply, body[data-mode] .share-state { border-radius:18px; background:white }
+body[data-mode] .share-page button,body[data-mode] button { background:#edf7f5; border-color:#c7e0dd; color:#0a4844; min-height:46px }
+body[data-mode] .reaction-mark,body[data-mode] #status:not(:empty) { color:#126a64 }
+body[data-mode] button[aria-pressed=true]:disabled,body[data-mode] footer #open {
+  background:#126a64; border-color:#126a64; color:white; opacity:1
+}
+body[data-mode] button[aria-pressed=true] .reaction-mark { color:inherit }
+body[data-mode] footer a { text-align:center; flex:1 1 auto; min-height:46px; border-radius:14px }
+body[data-mode] footer #download { background:white; border-color:#abccc7; color:#126a64 }
+body[data-mode] :focus-visible { outline:3px solid #126a64; outline-offset:3px }
+body[data-mode=invite] #code:not(:empty) { background:#edf7f5; border-radius:14px; padding:12px 14px; user-select:all; line-height:1.8 }
+body[data-mode=invite] #actions button { width:100% }
+@media(max-width:360px){body[data-mode] #actions { grid-template-columns:1fr } body[data-mode] #actions button{flex-direction:row}}
+`;
 const css = `
   :root { color-scheme: light; color:#142d2c; background:#eef4f1; font-family:system-ui,sans-serif }
   * { box-sizing:border-box } body { margin:0; padding:clamp(1rem,5vw,3rem) }
@@ -100,6 +126,7 @@ const client = String.raw`
   async function invite() {
     text('title',label('远程关爱邀请','Care invitation'));
     if (!/^[A-HJ-NP-Z2-9]{20}$/.test(token)) { unavailable(); return; }
+    if (!cnProduct) text('status',label('正在查看邀请…','Opening invitation…'));
     let inviter = '';
     try {
       const result = await post('care/invitations/preview', {code:token});
@@ -109,7 +136,16 @@ const client = String.raw`
         text('title', title);
         document.title = title + ' · Say Ring';
       }
-    } catch (_) { unavailable(); return; }
+    } catch (error) {
+      if (cnProduct || error.status === 404 || error.status === 410) { unavailable(); return; }
+      temporary();
+      button(label('重新加载','Try again'), (item) => {
+        item.remove();
+        void invite();
+      });
+      return;
+    }
+    if (!cnProduct) text('status','');
     text('note',(cnProduct && inviter ? inviter + ' 邀请你加入远程关爱。' : '') +
       label('在 App 接受邀请，可自行选择要分享的健康指标。','Accept in Say Ring and choose which health metrics to share.'));
     const code = token.match(/.{1,5}/g).join(' ');
@@ -173,7 +209,7 @@ function html(mode: string, nonce: string, launchOrigin: string, language: 'zh-H
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeShareHtml(previewTitle)}">
 <meta property="og:title" content="${escapeShareHtml(previewTitle)}">
 <meta property="og:description" content="${escapeShareHtml(description)}">
-<title>${escapeShareHtml(titles?.documentTitle ?? previewTitle)}</title><style nonce="${nonce}">${css}${sharing ? shareStyles : ""}</style>
+<title>${escapeShareHtml(titles?.documentTitle ?? previewTitle)}</title><style nonce="${nonce}">${css}${sharing ? shareStyles : ""}${cn ? "" : ringStyles}</style>
 </head><body data-mode="${mode}" data-launch-origin="${launchOrigin}" data-product="${product}">${sharing ? branded(shareLayout(escapeShareHtml(heading))) : branded(`<main>
 <header>Say Ring</header><h1 id="title">${escapeShareHtml(heading)}</h1>
 <p id="day"></p><p id="code"></p><p id="note"></p>

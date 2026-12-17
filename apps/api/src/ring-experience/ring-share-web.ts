@@ -321,13 +321,14 @@ export const shareClient = String.raw`
       const reaction = button(label(zh,english), async (item) => {
         if (sent) return;
         sent = true;
+        if (!cnProduct) text('status',label('正在发送…','Sending…'));
         for (const element of actions.querySelectorAll('button')) element.disabled = true;
         try {
           await post('shares/respond', {token, visitor, kind});
           item.setAttribute('aria-pressed','true');
           text('status', label('已发到好友的 Say Ring 收件箱。','Sent to your friend’s Say Ring inbox.'));
         } catch (error) {
-          if (error.status === 404) { expiredShare(); return; }
+          if (error.status === 404 || (!cnProduct && error.status === 410)) { expiredShare(); return; }
           sent = false;
           temporary();
           for (const element of actions.querySelectorAll('button')) element.disabled = false;
@@ -351,7 +352,7 @@ export const shareClient = String.raw`
         }
       }
     } catch (error) {
-      if (error.status === 404) expiredShare();
+      if (error.status === 404 || (!cnProduct && error.status === 410)) expiredShare();
       else shareState(label('暂时打不开这条分享。','This share couldn’t be opened just now.'),true);
       return;
     }

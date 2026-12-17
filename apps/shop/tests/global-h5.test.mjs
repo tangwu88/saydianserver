@@ -11,7 +11,7 @@ const vue = nodeRequire("vue"),
   { parse, compileScript, compileTemplate } = nodeRequire("vue/compiler-sfc");
 
 const source = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
-function harness({ realm = "global", storage = new Map(), url = "https://app.saydian.cn/global/saidian-mall/", request, fetch: fetchOverride, document: documentOverride } = {}) {
+function harness({ publicBase, realm = "global", storage = new Map(), url = "https://app.saydian.cn/global/saidian-mall/", request, fetch: fetchOverride, document: documentOverride } = {}) {
   const requests = [],
     toasts = [],
     events = {},
@@ -52,7 +52,7 @@ function harness({ realm = "global", storage = new Map(), url = "https://app.say
     showToast(options) { toasts.push(options); },
   };
   const context = vm.createContext({
-    __env: realm === "global" ? { VITE_APP_REALM: "global" } : {},
+    __env: realm === "global" ? { VITE_APP_REALM: "global", VITE_PUBLIC_BASE: publicBase } : {},
     uni,
     window: {
       localStorage: storage,
@@ -399,6 +399,27 @@ test("callback URL is scrubbed before any request and delivered only once in mem
   assert.equal(bridge.takeGlobalOAuthCallback().code, "synthetic-code");
   assert.equal(bridge.takeGlobalOAuthCallback(), null);
   assert.equal(bridge.bridgeGlobalOAuth(), false);
+});
+test("only a matching Say Ring session resumes its appearance after login or cancellation", () => {
+  for (const [query, ring, switched, keep, success] of [
+    ["code=synthetic", true, false, true, true],
+    ["error=access_denied", true, false, true, false],
+    ["code=synthetic", undefined, false, false, true],
+    ["code=synthetic", true, true, false, false],
+    ["code=synthetic", "true", false, false, false],
+  ]) {
+    const publicBase = "/global/saidian-mall/";
+    const h = harness({ publicBase, url: `https://app.saydian.cn${publicBase}oauth/callback?${query}&state=${state}` });
+    const model = h.load("global-auth-model");
+    h.sessionStorage.setItem(model.OAUTH_CONTEXT_KEY, JSON.stringify(oauthContext(h, { sayRing: ring })));
+    if (switched) h.storage.set("saydian-global-mall:saidian-session-revision", "different");
+    const bridge = h.load("global-oauth");
+    assert.equal(bridge.bridgeGlobalOAuth(), true);
+    assert.equal(h.location.href, "https://app.saydian.cn" + publicBase + (keep ? "?source=say-ring" : "") + "#/pages/login/index");
+    assert.equal(Boolean(bridge.takeGlobalOAuthCallback().code), success);
+    assert.equal(bridge.takeGlobalOAuthCallback(), null);
+    assert.equal(h.session.size, 0);
+  }
 });
 test("cancelled, foreign-path and account-switched callbacks never retain code or URL", () => {
   for (const { path, query, switched } of [

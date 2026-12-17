@@ -1,10 +1,10 @@
 export const OAUTH_TTL = 10 * 60 * 1000;
 export const OAUTH_CONTEXT_KEY = "saydian-global-mall:oauth-context";
 export const OAUTH_CALLBACK_PATH = "/global/saidian-mall/oauth/callback";
-export type OAuthContext = { state: string; verifier: string; consentVersion: string; locale: string; expiresAt: number; returnTo: string; sessionStamp: string };
+export type OAuthContext = { sayRing?: true; state: string; verifier: string; consentVersion: string; locale: string; expiresAt: number; returnTo: string; sessionStamp: string };
 export function validOAuthContext(value: unknown, now: number): value is OAuthContext {
   const c = value as OAuthContext | null;
-  return !!c && typeof c.state === "string" && c.state.length >= 16 && c.state.length <= 256 && /^[A-Za-z0-9_-]+$/.test(c.state)
+  return !!c && (c.sayRing === undefined || c.sayRing === true) && typeof c.state === "string" && c.state.length >= 16 && c.state.length <= 256 && /^[A-Za-z0-9_-]+$/.test(c.state)
     && typeof c.verifier === "string" && /^[a-f0-9]{64}$/.test(c.verifier)
     && typeof c.consentVersion === "string" && !!c.consentVersion && c.consentVersion.length <= 80
     && ["en", "zh-Hans", "zh-Hant", "de", "fr", "es", "ja", "ko"].includes(c.locale)

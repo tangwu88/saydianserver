@@ -24,3 +24,13 @@ export function realmTestModules(uni, { repo = defaultRepo, source = relative =>
   const realm = load("apps/shop/src/realm.ts", { "./realm-config": config });
   return { realm, config };
 }
+
+// Use the same URL policy in the page VMs as the H5 build.
+export function ringAppearanceFixture(globals = {}) {
+  const ts = createRequire(resolve(defaultRepo, "apps/api/package.json"))("typescript");
+  const source = readFileSync(resolve(defaultRepo, "apps/shop/src/ring-appearance.ts"), "utf8");
+  const compiled = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}});
+  const exports = {};
+  vm.runInNewContext(compiled.outputText, { exports, URL, ...globals });
+  return exports;
+}

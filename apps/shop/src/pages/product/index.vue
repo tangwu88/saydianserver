@@ -10,7 +10,7 @@
     ><view class="mini-product-share-tools"><!-- #ifdef MP-WEIXIN --><button class="text-button" :disabled="posterBusy" @click="shareProduct">生成小程序海报</button><button class="text-button" @click="copyShareLink">复制小程序链接</button><!-- #endif --></view
     ><view class="container product-layout"
       ><view class="gallery"
-        ><swiper v-if="images.length" class="product-carousel" :current="imageIndex" :autoplay="images.length > 1" :circular="images.length > 1" :indicator-dots="images.length > 1" :interval="5000" :duration="350" @change="onImageChange">
+        ><swiper v-if="images.length" class="product-carousel" :current="imageIndex" :autoplay="images.length > 1 && !fromRing()" :circular="images.length > 1" :indicator-dots="images.length > 1" :interval="5000" :duration="350" @change="onImageChange">
           <swiper-item v-for="image in images" :key="image"><CatalogImage class="main-image" :source="image" :enabled="visitedImages.has(image)" :priority="currentImage === image" :alt="productTitle(product)" @click="previewProductImages" /></swiper-item>
         </swiper><view v-else class="main-image missing-image">暂无商品图片</view><scroll-view v-if="images.length > 1" scroll-x class="thumbs"
           ><CatalogImage
@@ -126,6 +126,7 @@ onLoad(o => { id.value = String(o?.id || ''); });
 onShow(load);
 function goHome(){uni.switchTab({url:'/pages/home/index'});}
 function goCart(){uni.switchTab({url:'/pages/cart/index'});}
+import { fromRing, ringShopQuery } from '../../ring-appearance';
 function productShareUrl() {
   const route = `#/pages/product/index?id=${encodeURIComponent(id.value)}`;
   if (typeof location === 'undefined') {
@@ -133,7 +134,7 @@ function productShareUrl() {
     return 'https://app.saydian.cn/saidian-mall/' + (referral ? '?ref=' + encodeURIComponent(referral) : '') + route;
   }
   const referral = currentPurchaseReferral(String(mallStorage.get('saidian-user')?.id || '') || undefined);
-  return `${location.origin}${location.pathname}${referral ? `?ref=${encodeURIComponent(referral)}` : ''}${route}`;
+  return `${location.origin}${location.pathname}${ringShopQuery(referral)}${route}`;
 }
 async function copyShareLink() {
   if (miniPosterEnvironment()) {

@@ -65,6 +65,16 @@ export function renderSayRingLegalPage(document: PublishedDocument, sleepNotice?
 :root{color-scheme:light;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#1f2937;background:#f7f8fb}
 body{margin:0}main{box-sizing:border-box;max-width:780px;margin:auto;padding:32px 20px 56px}h1{font-size:28px}h2{font-size:20px;margin-top:32px}p,li{line-height:1.75}.meta{color:#667085}a{color:#2463eb}article{overflow-wrap:anywhere}section,footer{margin-top:32px;border-top:1px solid #dce2ea;padding-top:20px}footer{display:flex;gap:20px;flex-wrap:wrap}
 aside{background:#eef4ff;border:1px solid #cfddf5;border-radius:12px;padding:20px;margin:24px 0;overflow-wrap:anywhere}aside h2{margin-top:0}aside p:last-child{margin-bottom:0}
+body{background:#f3f7f6;color:#162d31}
+main{max-width:44rem;padding:clamp(18px,5vw,40px);background:white;overflow-wrap:anywhere}
+h1{font-size:clamp(1.5rem,5vw,2rem);line-height:1.3}
+h2{font-size:1.18rem;line-height:1.5;scroll-margin-top:1rem}
+a{color:#126a64;text-underline-offset:.2em}
+.meta{color:#586d71}
+aside{background:#edf7f5;border-color:#c7e0dd;padding:16px;border-radius:16px}
+footer{display:flex;flex-wrap:wrap;gap:8px 16px}
+footer a{display:inline-flex;align-items:center;min-height:46px}
+@media(min-width:48rem){main{margin:2rem auto;border-radius:20px}}
 </style></head>
 <body><main><h1>${escape(document.title)}</h1>
 ${versionScopeHtml(document.locale)}

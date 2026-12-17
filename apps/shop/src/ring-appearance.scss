@@ -1,0 +1,67 @@
+// Only the marked H5 journey. No rule here applies to public or mini-program pages.
+html[data-ring-shop] {
+  --green: #126a64;
+  --deep: #0a4844;
+  --mint: #dbefeb;
+  --orange: #126a64;
+  --ink: #162d31;
+  --muted: #586d71;
+  --line: #e0eae7;
+  --surface: #f3f7f6;
+  body, uni-page-body, .page { background: var(--surface); color: var(--ink); }
+  .page { line-height: 1.5; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .page .card, .page .product-card, .page .login-card {
+    background: white; border: 1px solid var(--line); border-radius: 18px; box-shadow: none;
+  }
+  .page .section-title, .page h2 { font-size: 1.125rem; line-height: 1.4; font-weight: 680; color: var(--ink); }
+  .page .muted, .page .field-help, .page .product-subtitle { color: var(--muted); }
+  .page .primary-btn, .page .outline-btn, .page .danger-btn {
+    min-height: 46px; border-radius: 14px; font-weight: 600;
+    white-space: normal; line-height: 1.35; padding-block: 11px;
+  }
+  .page .primary-btn { background: var(--green); color: white; }
+  .page .outline-btn { background: white; color: var(--green); border-color: #abccc7; }
+  .page .input, .page .textarea, .page .searchbar { border: 1px solid #bfd2cf; background: white; border-radius: 13px; }
+  .page .input { min-height: 46px; font-size: 1rem; }
+  .page .field-error, .page .error-state { color: #992a28; line-height: 1.5; }
+  .page .error-state { background: #fff3ef; padding: 12px 14px; border-radius: 14px; }
+  .page .price, .page .amount, .page .order-total, .page .checkout-payable {
+    color: var(--green); font-variant-numeric: tabular-nums; font-weight: 700;
+  }
+  .page .price-box {
+    background: var(--mint); border-radius: 12px; margin: 12px 0; padding: 10px 12px;
+    color: var(--deep); display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px;
+  }
+  .page .price-box del { color: var(--muted); margin: 0; }
+  .page .price-box uni-text { color: var(--deep); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .page .product-shortcuts button { height: auto; border-radius: 12px; min-height: 44px; white-space: normal; line-height: 1.4; }
+  .page .quantity { flex-wrap: wrap; gap: 8px; }
+  .page .quantity uni-view > button { width: 44px; min-height: 44px; height:auto; }
+  .page .price { font-size: 1.14rem; }
+  .page .product-body { padding: 12px; }
+  .page .product-image, .page .gallery { background: white; border-radius: 16px; }
+  .page .sku-option, .page .payment-options button, .page .checkout-payment-options button {
+    min-height: 44px; border-radius: 13px; white-space: normal;
+  }
+  .page .sku-option.active, .page .payment-options .selected, .page .checkout-payment-options .selected,
+  .page .sorts .active, .page .tag { background: var(--mint); color: var(--deep); border-color: var(--green); }
+  .page .counter button { min-height: 44px; min-width: 44px; }
+  .page .cart-bottom, .page .actions, .page .checkout-paybar {
+    background: white; border-top: 1px solid var(--line); box-shadow: 0 -4px 18px #102d3010;
+  }
+  .page .address-card { text-align: left; border-color: #abccc7; overflow-wrap: anywhere; }
+  .page .status-card { background: linear-gradient(120deg,#dbefeb,#fff); color: var(--deep); }
+  .page .goods-item + .goods-item, .page .order-item + .order-item { border-top: 1px solid var(--line); }
+  .page .empty { color: var(--muted); padding: 32px 16px; }
+  .page .text-button, .page .link { color: var(--green); }
+  .page :focus-visible { outline: 3px solid #126a64; outline-offset: 2px; }
+  @media (max-width: 480px) {
+    .page .product-carousel, .page .main-image { height: min(83vw,42vh); }
+    .page .product-grid { gap: 12px; }
+    .page .checkout-payable { font-size: 1.15rem; }
+  }
+  @media (max-width: 345px) { .page .product-grid { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) {
+    .page *, .page *::before, .page *::after { scroll-behavior: auto; transition-duration: 0s; animation-duration: 0s; }
+  }
+}

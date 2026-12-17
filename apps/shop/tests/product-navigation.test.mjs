@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import vm from "node:vm";
-import { realmTestModules } from "../../../tools/h5-realm-fixture.mjs";
+import { realmTestModules, ringAppearanceFixture } from "../../../tools/h5-realm-fixture.mjs";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript"), vue = require("vue");
@@ -63,7 +63,7 @@ async function page(realmName, value = product(), options = {}) {
     "../../product-rich-text": evaluate(readFileSync(new URL('../src/product-rich-text.ts', import.meta.url), 'utf8'), {}),
     "../../mini-poster": { miniPosterEnvironment: () => false },
     "../../mini-share": { miniSharePath: () => '', miniShareAsset: async () => ({}), copyMiniShareLink: async () => {} },
-    vue, "../../realm": realm, "../../components/DesktopHeader.vue": { default: { render: () => null } },
+    vue, "../../realm": realm, "../../ring-appearance": ringAppearanceFixture(), "../../components/DesktopHeader.vue": { default: { render: () => null } },
     "../../static/saidian-brand-logo.png": { default: "data:image/png;base64,c2F5ZGlhbi1sb2dv" },
     "@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue": { default: { render: () => null } },
     qrcode: { default: { toDataURL: async value => `data:image/png;base64,${Buffer.from(value).toString('base64')}` } },
@@ -191,7 +191,7 @@ function orderPage(name, apiHandler, paymentOverrides = {}) {
   const { realm } = realmTestModules(uni);
   const model = evaluate(readFileSync(new URL("../src/commerce-model.ts", import.meta.url), "utf8"), {});
   const component = evaluate(script.content, {
-    vue, "../../realm": realm, "../../components/DesktopHeader.vue": { default: { render: () => null } },
+    vue, "../../realm": realm, "../../ring-appearance": ringAppearanceFixture(), "../../components/DesktopHeader.vue": { default: { render: () => null } },
     "@dcloudio/uni-app": { onLoad() {}, onShow() {}, onHide() {}, onUnload() {} },
     "@saydian/app-contracts/commerce-erp": require("@saydian/app-contracts/commerce-erp"),
     "../../order-processing": evaluate(readFileSync(new URL("../src/order-processing.ts",import.meta.url),"utf8"), {}, {setTimeout,clearTimeout}),

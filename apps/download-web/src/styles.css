@@ -517,3 +517,29 @@ footer {
 .market-link:hover { background: #e9f5ee; }
 .market-link:focus-visible { outline: 2px solid #24604e; outline-offset: 3px; }
 .market-downloads:not(.is-hidden) + .download-button { margin-top: 16px; }
+
+/* /down2 only. Keep every verified platform link and version on the page. */
+.ring-download body { background:#f3f7f6; color:#162d31 }
+.ring-download .hero, .ring-download .release-card {
+  background:white; border:1px solid #e0eae7; border-radius:20px; box-shadow:none;
+}
+.ring-download .hero::after { display:none }
+.ring-download h1 strong, .ring-download .section-kicker, .ring-download .eyebrow,
+.ring-download .card-note a { color:#126a64 }
+.ring-download .device-notice, .ring-download .product-nav [aria-current="page"],
+.ring-download .recommended-badge { background:#dbefeb; color:#0a4844; border-color:#abccc7 }
+.ring-download .release-card.is-recommended { border-color:#126a64 }
+.ring-download .download-button:not(.is-disabled) { background:#126a64; border-radius:14px; color:white; min-height:46px }
+.ring-download .hero__lead,.ring-download .card-note { color:#586d71 }
+@media (max-width: 900px) {
+  .ring-download main { display:flex; flex-direction:column }
+  .ring-download .hero { display:contents }
+  .ring-download .hero__copy { padding:20px; border-radius:18px; background:white }
+  .ring-download .hero .qr-panel:not(.is-hidden) {
+    display:flex; order:2; align-self:center; margin-top:20px; box-shadow:none;
+  }
+  .ring-download .release-card.is-recommended { order:-1 }
+  .ring-download .release-section { padding-top:20px }
+  .ring-download .brand-lockup { width:100px; margin-bottom:12px }
+  .ring-download h1 { font-size:1.8rem }
+}

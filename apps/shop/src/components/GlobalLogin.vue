@@ -57,6 +57,7 @@ import { api, mallOAuthSessionStamp, saveMallSession } from "../api";
 import { mallConfig, mallStorage } from "../realm";
 import { globalPageAllowed } from "../realm-config";
 import { safeMallRoute } from "../commerce-model";
+import { fromRing, ringShopQuery } from "../ring-appearance";
 import { OAUTH_CONTEXT_KEY, OAUTH_TTL, OAUTH_CALLBACK_PATH, normalizeGlobalPhone, validGlobalIdentifier, validOAuthContext, type OAuthContext, type PhoneCountryCode } from "../global-auth-model";
 import { takeGlobalOAuthCallback } from "../global-oauth";
 import { loadGlobalLegal, legalPlainText, type GlobalLegalDocument } from "../global-legal";
@@ -343,6 +344,7 @@ async function officialLogin() {
       expiresAt: Date.now() + Math.min(response.expiresIn * 1000, OAUTH_TTL),
       returnTo,
       sessionStamp: requestSession,
+      ...(fromRing() ? { sayRing: true as const } : {}),
     };
     if (!validOAuthContext(context, Date.now())) throw authUiError("微信登录暂时无法使用，请稍后重试。");
     sessionStorage.setItem(OAUTH_CONTEXT_KEY, JSON.stringify(context));
@@ -373,7 +375,7 @@ async function save(response: any) {
   const destination = globalPageAllowed(target) ? target : "/pages/profile/index";
   if (oauthDocumentEntry) {
     oauthDocumentEntry = false;
-    location.replace(`${mallConfig.publicBase}#${destination}`);
+    location.replace(`${mallConfig.publicBase}${ringShopQuery()}#${destination}`);
     return;
   }
   uni.reLaunch({ url: destination });

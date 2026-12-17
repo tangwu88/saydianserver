@@ -253,6 +253,7 @@ function configurePage(): void {
   if (product !== "health")
     requiredElement<HTMLElement>("#health-links").classList.add("is-hidden");
   if (product === "ring") {
+    document.documentElement?.classList.add("ring-download");
     requiredElement<HTMLElement>("#ring-links").classList.remove("is-hidden");
     requiredElement<HTMLElement>("#release-grid").classList.add("release-grid--two");
     requiredElement<HTMLElement>('[data-platform="harmonyos"]').setAttribute("hidden", "");
