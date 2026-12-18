@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { reactive } from 'vue';
 import { canAdminResource } from '@saydian/app-contracts';
@@ -5,6 +6,11 @@ import { applicableIntegrationFields, draftFor, integrationDefinitions, integrat
 
 const definition = (key: string) => integrationDefinitions.find(row => row.key === key)!;
 const row = (key = 'sms', extra: Partial<IntegrationRow> = {}): IntegrationRow => ({ key, state: 'UNCONFIGURED', publicConfig: {}, ...extra });
+const syntheticAlipayKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const syntheticPrivatePem = syntheticAlipayKeys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+const syntheticPublicPem = syntheticAlipayKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString().trim();
+function keyBody(pem: string): string { return pem.replace(/-----[^\n]+-----/g, '').replace(/\s/g, ''); }
+
 describe('plain-language integration settings', () => {
   it('pauses new App Alipay checkout without clearing the existing integration', () => {
     const original = row('alipay_app', { state: 'CONFIGURED', hasSecret: true, publicConfig: { notifyUrl: 'https://example.invalid/notify' } });
@@ -201,8 +207,26 @@ describe('plain-language integration settings', () => {
   });
   it('preserves multiline PEM content for replacement', () => {
     const original = row('alipay'); const draft = draftFor(original, definition('alipay')); draft.replaceSecrets = true;
-    draft.values.appId = 'synthetic-app'; draft.values.privateKeyPem = '-----BEGIN PRIVATE KEY-----\nsynthetic\n-----END PRIVATE KEY-----'; draft.values.publicKeyPem = '-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----';
+    draft.values.appId = 'synthetic-app'; draft.values.privateKeyPem = syntheticPrivatePem; draft.values.publicKeyPem = syntheticPublicPem;
     const payload = integrationPayload(original, definition('alipay'), draft); expect(payload.secrets?.privateKeyPem).toBe(draft.values.privateKeyPem); expect(payload.secrets?.publicKeyPem).toBe(draft.values.publicKeyPem);
+  });
+  it.each(['alipay', 'alipay_app'])('accepts copied key bodies for %s and sends canonical PEM only in secrets', (key) => {
+    const original = row(key, { hasSecret: true, publicConfig: { retained: 'keep' } });
+    const draft = draftFor(original, definition(key)); draft.replaceSecrets = true;
+    draft.values.appId = '2026000000000000';
+    draft.values.privateKeyPem = keyBody(syntheticPrivatePem).match(/.{1,70}/g)!.join(' \r\n');
+    draft.values.publicKeyPem = keyBody(syntheticPublicPem);
+    expect(validateIntegrationDraft(original, definition(key), draft)).toEqual({});
+    const payload = integrationPayload(original, definition(key), draft);
+    expect(payload.secrets).toEqual({ appId: draft.values.appId, privateKeyPem: syntheticPrivatePem, publicKeyPem: syntheticPublicPem });
+    expect(payload.publicConfig).toEqual({ retained: 'keep' });
+    expect(draft.values.publicKeyPem).toBe(keyBody(syntheticPublicPem));
+    draft.values.privateKeyPem = keyBody(syntheticPublicPem);
+    draft.values.publicKeyPem = keyBody(syntheticPrivatePem);
+    const errors = validateIntegrationDraft(original, definition(key), draft);
+    expect(errors.privateKeyPem).toBeTruthy(); expect(errors.publicKeyPem).toBeTruthy();
+    expect(JSON.stringify(errors)).not.toContain(keyBody(syntheticPrivatePem));
+    expect(() => integrationPayload(original, definition(key), draft)).toThrow();
   });
   it('rejects URL credentials and insecure remote URLs while allowing local loopback', () => {
     const original = row(); const draft = draftFor(original, definition('sms')); draft.values.provider = 'webhook';

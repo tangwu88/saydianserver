@@ -403,3 +403,4 @@ export * from "./cardiovascular";
 export * from "./health-score-catalog";
 export * from "./jushuitan-renewal";
 export * from "./gift-card-numbers";
+export * from "./alipay-key";

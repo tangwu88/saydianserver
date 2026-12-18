@@ -1,3 +1,5 @@
+import { normalizeAlipayKey } from '@saydian/app-contracts';
+
 export type IntegrationRow = { key: string; state: string; publicConfig?: Record<string, unknown>; hasSecret?: boolean; verificationStatus?: string; lastCheckedAt?: string | null; lastError?: string | null; updatedAt?: string };
 export type ConfigField = { key: string; label: string; hint: string; secret?: boolean; required?: boolean; kind?: 'text' | 'url' | 'pem' | 'list' | 'boolean'; advanced?: boolean; options?: { label: string; value: string }[]; defaultValue?: string; providers?: string[] };
 export type IntegrationDefinition = { key: string; title: string; group: string; short: string; purpose: string; prepare: string; note?: string; readOnly?: boolean; deployment?: boolean; fields: ConfigField[] };
@@ -62,7 +64,7 @@ export const integrationDefinitions: IntegrationDefinition[] = [
     url('notifyUrl', 'App 付款通知地址', '通常留空，由服务器生成 App 专用地址。', { advanced: true }),
     url('refundNotifyUrl', 'App 退款通知地址', '通常留空，由服务器生成 App 专用地址。', { advanced: true }),
   ] },
-  { key: 'alipay', title: '支付宝支付（H5）', group: '支付收款', short: '支', purpose: '支持商城网页支付宝付款、退款和支付通知验证。', prepare: '准备支付宝开放平台网页应用编号、应用私钥和支付宝公钥，确认已开通网页支付产品。', note: '此处保留现有 H5 支付资料，不供手机 App 支付读取。', fields: [s('appId', '支付宝应用编号（AppID）', '从支付宝开放平台网页应用资料复制。'), s('privateKeyPem', '应用私钥', '粘贴完整 PEM 内容；不能填写支付宝公钥。', { kind: 'pem' }), s('publicKeyPem', '支付宝公钥', '用于验证支付宝响应和通知。', { kind: 'pem' }), url('gateway', '支付网关', '通常留空，使用支付宝官方网关；只有沙箱或特殊接入才修改。', { advanced: true }), url('notifyUrl', '付款通知地址', '通常留空，由服务器生成。', { advanced: true }), url('returnUrl', '非商城支付返回地址', '商城订单始终使用服务器的商城返回页面；此项不改变商城返回地址。', { advanced: true })] },
+  { key: 'alipay', title: '支付宝支付（H5）', group: '支付收款', short: '支', purpose: '支持商城网页支付宝付款、退款和支付通知验证。', prepare: '准备支付宝开放平台网页应用编号、应用私钥和支付宝公钥，确认已开通网页支付产品。', note: '此处保留现有 H5 支付资料，不供手机 App 支付读取。', fields: [s('appId', '支付宝应用编号（AppID）', '从支付宝开放平台网页应用资料复制。'), s('privateKeyPem', '应用私钥', '可直接粘贴支付宝工具生成的私钥正文，系统自动补齐 PEM；也支持完整 PEM。不能填写公钥。', { kind: 'pem' }), s('publicKeyPem', '支付宝公钥', '直接粘贴支付宝公钥正文或完整 PEM；用于验证支付宝响应和通知，不是应用公钥。', { kind: 'pem' }), url('gateway', '支付网关', '通常留空，使用支付宝官方网关；只有沙箱或特殊接入才修改。', { advanced: true }), url('notifyUrl', '付款通知地址', '通常留空，由服务器生成。', { advanced: true }), url('returnUrl', '非商城支付返回地址', '商城订单始终使用服务器的商城返回页面；此项不改变商城返回地址。', { advanced: true })] },
   {
     key: 'alipay_app',
     title: 'App 支付宝支付',
@@ -74,8 +76,8 @@ export const integrationDefinitions: IntegrationDefinition[] = [
     fields: [
       p('appCheckoutEnabled', '接收 App 新付款', '关闭后可引导新订单到网页商城付款。已有付款仍按原渠道查询和处理。', { kind: 'boolean' }),
       s('appId', '移动应用编号（AppID）', '从支付宝开放平台移动应用资料复制。'),
-      s('privateKeyPem', '应用私钥', '粘贴完整 PEM 内容。', { kind: 'pem' }),
-      s('publicKeyPem', '支付宝公钥', '用于验证 App 支付响应和通知。', { kind: 'pem' }),
+      s('privateKeyPem', '应用私钥', '可直接粘贴支付宝工具生成的私钥正文，系统自动补齐 PEM；也支持完整 PEM。', { kind: 'pem' }),
+      s('publicKeyPem', '支付宝公钥', '直接粘贴支付宝公钥正文或完整 PEM；用于验证 App 支付响应和通知，不是应用公钥。', { kind: 'pem' }),
       url('gateway', '支付网关', '通常留空，使用支付宝官方网关。', { advanced: true }),
       url('notifyUrl', 'App 付款通知地址', '通常留空，由服务器生成 App 专用地址。', { advanced: true }),
     ],
@@ -115,6 +117,10 @@ export function integrationStatus(row: IntegrationRow): { label: string; tone: '
   return { label: row.hasSecret ? '资料已存 · 未启用' : '未配置', tone: 'info' };
 }
 function safeUrl(value: string): boolean { try { const u = new URL(value); return !u.username && !u.password && !u.hash && (u.protocol === 'https:' || u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)); } catch { return false; } }
+function alipayKeyKind(definition: IntegrationDefinition, field: ConfigField): 'private' | 'public' | undefined {
+  if (!['alipay', 'alipay_app'].includes(definition.key)) return undefined;
+  return field.key === 'privateKeyPem' ? 'private' : field.key === 'publicKeyPem' ? 'public' : undefined;
+}
 export function validateIntegrationDraft(row: IntegrationRow, definition: IntegrationDefinition, draft: IntegrationDraft): Record<string, string> {
   const errors: Record<string, string> = {};
   const activeFields = applicableIntegrationFields(definition, draft);
@@ -136,9 +142,15 @@ export function validateIntegrationDraft(row: IntegrationRow, definition: Integr
     if (f.options && !f.options.some(option => option.value === value)) errors[f.key] = '当前方式不在普通配置支持范围，请选择已支持的接入方式。';
     if (definition.key === 'sms' && f.key === 'templateCode' && !/^SMS_[A-Za-z0-9]+$/.test(value)) errors[f.key] = '请填写以 SMS_ 开头的阿里云模板 Code。';
     if (definition.key === 'ai' && f.key === 'model' && !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(value)) errors[f.key] = '请填写服务商返回的模型 ID，不能填写品牌名称。';
-    if (f.kind === 'pem' && !/^-----BEGIN (?:RSA )?(?:PRIVATE KEY|PUBLIC KEY|CERTIFICATE)-----[\s\S]+-----END (?:RSA )?(?:PRIVATE KEY|PUBLIC KEY|CERTIFICATE)-----$/.test(value.replace(/\\n/g, '\n'))) errors[f.key] = '请粘贴完整 PEM 文件内容，包括开头和结尾两行。';
-    if (f.key === 'privateKeyPem' && !/BEGIN (?:RSA )?PRIVATE KEY/.test(value)) errors[f.key] = '这里需要私钥，不能填写公钥或证书。';
-    if (['publicKeyPem', 'platformPublicKeyPem'].includes(f.key) && /PRIVATE KEY/.test(value)) errors[f.key] = '这里需要公钥或证书，不能填写私钥。';
+    const alipayKind = alipayKeyKind(definition, f);
+    if (alipayKind) {
+      try { normalizeAlipayKey(value, alipayKind); }
+      catch (error) { errors[f.key] = (error as Error).message; }
+    } else {
+      if (f.kind === 'pem' && !/^-----BEGIN (?:RSA )?(?:PRIVATE KEY|PUBLIC KEY|CERTIFICATE)-----[\s\S]+-----END (?:RSA )?(?:PRIVATE KEY|PUBLIC KEY|CERTIFICATE)-----$/.test(value.replace(/\\n/g, '\n'))) errors[f.key] = '请粘贴完整 PEM 文件内容，包括开头和结尾两行。';
+      if (f.key === 'privateKeyPem' && !/BEGIN (?:RSA )?PRIVATE KEY/.test(value)) errors[f.key] = '这里需要私钥，不能填写公钥或证书。';
+      if (['publicKeyPem', 'platformPublicKeyPem'].includes(f.key) && /PRIVATE KEY/.test(value)) errors[f.key] = '这里需要公钥或证书，不能填写私钥。';
+    }
     if (f.key === 'apiV3Key' && new TextEncoder().encode(value).length !== 32) errors[f.key] = 'API v3 密钥必须为 32 字节。';
     if (f.key.startsWith('appId') && definition.key.startsWith('wechat_') && !/^wx[A-Za-z0-9]{8,64}$/.test(value)) errors[f.key] = '请核对以 wx 开头的微信 AppID。';
     if (f.key === 'agentId' && !/^\d+$/.test(value)) errors[f.key] = '应用 ID 应为数字。';
@@ -167,7 +179,7 @@ export function integrationPayload(row: IntegrationRow, definition: IntegrationD
   if (switchingProvider) for (const f of definition.fields) if (f.providers && !activeFields.includes(f) && !f.secret) drop(publicConfig, f.key);
   for (const f of activeFields) {
     const raw = draft.values[f.key]; const value = String(raw ?? '').trim();
-    if (f.secret) { if (draft.replaceSecrets && value) secrets[f.key] = value.replace(/\\n/g, '\n'); continue; }
+    if (f.secret) { if (draft.replaceSecrets && value) { const kind = alipayKeyKind(definition, f); secrets[f.key] = kind ? normalizeAlipayKey(value, kind) : value.replace(/\\n/g, '\n'); } continue; }
     // Preserve unshown fields and untouched nulls/nested defaults, including environment fallbacks.
     const persistSelectedProvider = f.key === 'provider' && get(publicConfig, f.key) == null && Boolean(value) && (draft.state === 'CONFIGURED' || draft.replaceSecrets);
     if (raw === initial.values[f.key] && !persistSelectedProvider) continue;

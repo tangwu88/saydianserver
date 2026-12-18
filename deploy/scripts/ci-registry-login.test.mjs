@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { bashCommand, shellEnvironment, shellPath, writeNodeDouble } from "../../tools/shell-test-fixture.mjs";
 
 const script = fileURLToPath(new URL("./ci-registry-login.sh", import.meta.url));
 
@@ -16,11 +17,11 @@ function run(files) {
     mkdirSync(payload);
     mkdirSync(bin);
     const calls = join(root, "docker-calls.log");
-    writeFileSync(join(bin, "docker"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\n`, { mode: 0o755 });
+    writeNodeDouble(bin, "docker", `require('node:fs').appendFileSync(process.env.DOCKER_CALLS, process.argv.slice(2).join(' ')+'\\n');`);
     for (const file of files) writeFileSync(join(payload, file), "verified fixture");
-    const result = spawnSync("bash", [script, payload], {
+    const result = spawnSync(bashCommand, ["-c", 'PATH="$FIXTURE_BIN:$PATH"; export PATH; exec bash "$FIXTURE_SCRIPT" "$FIXTURE_PAYLOAD"'], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GITHUB_TOKEN: "test-token", DOCKER_CALLS: calls },
+      env: shellEnvironment(bin, { FIXTURE_BIN: shellPath(bin), FIXTURE_SCRIPT: shellPath(script), FIXTURE_PAYLOAD: shellPath(payload), GITHUB_TOKEN: "test-token", DOCKER_CALLS: calls }),
     });
     return {
       ...result,

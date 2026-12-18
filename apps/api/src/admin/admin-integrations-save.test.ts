@@ -1,3 +1,4 @@
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminService } from "./admin.service";
 import {
@@ -7,18 +8,18 @@ import {
 } from "../common/integration-secrets.service";
 
 const masterKey = Buffer.alloc(32, 9);
-function harness() {
+function harness(integrationKey = "ai") {
   vi.stubEnv("INTEGRATION_MASTER_KEY", masterKey.toString("hex"));
   let stored = {
     config: {
-      key: "ai",
+      key: integrationKey,
       state: "CONFIGURED",
       publicConfig: { model: "old-model" },
     },
     secret: {
-      integrationKey: "ai",
+      integrationKey,
       ...encryptIntegrationSecrets(
-        "ai",
+        integrationKey,
         { apiKey: "synthetic-old-key" },
         masterKey,
       ),
@@ -32,7 +33,7 @@ function harness() {
       const result = await run({
         integrationConfig: {
           upsert: async ({ update }: any) =>
-            (pending.config = { key: "ai", ...update }),
+            (pending.config = { key: integrationKey, ...update }),
         },
         integrationSecret: {
           upsert: async ({ create }: any) => {
@@ -132,5 +133,44 @@ describe("atomic integration configuration save", () => {
     ).rejects.toMatchObject({ status: 503 });
     expect(h.db.$transaction).not.toHaveBeenCalled();
     expect(h.read()).toEqual(h.before);
+  });
+});
+
+
+describe('Alipay credential formatting before atomic save', () => {
+  const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const privatePem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim();
+  const publicPem = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString().trim();
+  const body = (pem: string) => pem.replace(/-----[^\n]+-----/g, '').replace(/\s/g, '');
+  it.each(['alipay', 'alipay_app'])('normalizes raw %s keys and encrypts without echoing plaintext', async (integrationKey) => {
+    const h = harness(integrationKey);
+    const result = await h.service.updateIntegration(integrationKey, {
+      state: 'CONFIGURED', publicConfig: { acceptNewPayments: true },
+      secrets: { appId: '2026000000000000', privateKeyPem: body(privatePem), publicKeyPem: body(publicPem) },
+    });
+    const stored = decryptIntegrationSecrets(integrationKey, h.read().secret, masterKey);
+    expect(stored).toEqual({ appId: '2026000000000000', privateKeyPem: privatePem, publicKeyPem: publicPem });
+    expect(createPrivateKey(String(stored.privateKeyPem)).asymmetricKeyType).toBe('rsa');
+    expect(createPublicKey(String(stored.publicKeyPem)).asymmetricKeyType).toBe('rsa');
+    const signature = sign('RSA-SHA256', Buffer.from('synthetic-payment'), String(stored.privateKeyPem));
+    expect(verify('RSA-SHA256', Buffer.from('synthetic-payment'), String(stored.publicKeyPem), signature)).toBe(true);
+    expect(result).toMatchObject({ key: integrationKey, hasSecret: true, verificationStatus: 'PENDING' });
+    expect(JSON.stringify(result)).not.toContain(body(privatePem));
+    expect(JSON.stringify(h.read().secret)).not.toContain(body(privatePem));
+  });
+  it.each([
+    { privateKeyPem: body(publicPem), publicKeyPem: body(privatePem) },
+    { privateKeyPem: body(privatePem).slice(0, -8), publicKeyPem: body(publicPem) },
+    { privateKeyPem: 123, publicKeyPem: body(publicPem) },
+  ])('rejects invalid/misplaced material before writing configuration (%#)', async (secrets) => {
+    const h = harness('alipay_app');
+    await expect(h.service.updateIntegration('alipay_app', { state: 'CONFIGURED', publicConfig: { changed: true }, secrets })).rejects.toMatchObject({ status: 400 });
+    expect(h.db.$transaction).not.toHaveBeenCalled();
+    expect(h.read()).toEqual(h.before);
+  });
+  it('keeps stored credentials byte-for-byte when only pausing the channel', async () => {
+    const h = harness('alipay_app');
+    await h.service.updateIntegration('alipay_app', { state: 'DISABLED', publicConfig: {} });
+    expect(h.secretWrite).not.toHaveBeenCalled(); expect(h.read().secret).toEqual(h.before.secret);
   });
 });

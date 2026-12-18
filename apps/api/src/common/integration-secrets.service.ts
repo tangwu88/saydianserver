@@ -4,7 +4,8 @@ import {
   Injectable,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
+import { normalizeAlipayKey } from "@saydian/app-contracts";
 import { PrismaService } from "./prisma.service";
 import { safeObject } from "./crypto";
 
@@ -49,13 +50,28 @@ export class IntegrationSecretsService {
 
   /** Validate and encrypt before a caller starts its configuration transaction. */
   prepare(integrationKey: string, value: unknown): EncryptedSecret {
-    const secrets = safeObject(value);
+    const secrets = { ...safeObject(value) };
     if (!Object.keys(secrets).length) {
       throw new BadRequestException("请填写至少一项密钥配置");
     }
     const serialized = JSON.stringify(secrets);
     if (Buffer.byteLength(serialized) > 64 * 1024) {
       throw new BadRequestException("密钥配置内容过大");
+    }
+    if (integrationKey === "alipay" || integrationKey === "alipay_app") {
+      for (const [field, kind] of [["privateKeyPem", "private"], ["publicKeyPem", "public"]] as const) {
+        if (secrets[field] === undefined) continue;
+        const label = kind === "private" ? "应用私钥" : "支付宝公钥";
+        try {
+          if (typeof secrets[field] !== "string") throw new Error();
+          const pem = normalizeAlipayKey(secrets[field], kind);
+          const key = kind === "private" ? createPrivateKey(pem) : createPublicKey(pem);
+          if (key.asymmetricKeyType !== "rsa") throw new Error();
+          secrets[field] = pem;
+        } catch {
+          throw new BadRequestException(`${label}格式不正确，请粘贴对应的完整 RSA 密钥或 Base64 正文，不能混用私钥和公钥。`);
+        }
+      }
     }
     return encryptIntegrationSecrets(
       integrationKey,

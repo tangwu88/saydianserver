@@ -83,6 +83,15 @@ describe('integration setup interaction boundaries', () => {
     expect(h.api.patch).toHaveBeenCalledTimes(1); expect(h.api.get).toHaveBeenCalledTimes(1); expect(h.saveUncertain.value).toBe(true);
     expect(h.messages.error.mock.calls[0][0]).toContain('保存结果待确认'); expect(h.messages.success).not.toHaveBeenCalled();
   });
+  it('keeps an API-rejected draft editable and shows its credential format error', async () => {
+    const h = harness(); h.begin(fixture, h.definition);
+    h.api.patch.mockRejectedValueOnce({ response: { status: 400, data: { message: '应用私钥格式不正确' } } });
+    await h.save();
+    expect(h.errors.value._form).toBe('应用私钥格式不正确');
+    expect(h.saveUncertain.value).toBe(false); expect(h.open.value).toBe(true);
+    expect(h.messages.success).not.toHaveBeenCalled();
+    await h.save(); expect(h.api.patch).toHaveBeenCalledTimes(2);
+  });
   it('clears abandoned plaintext fields on confirmed cancel and does not submit', async () => {
     const h = harness(); h.begin(fixture, h.definition); h.draft.value.replaceSecrets = true; h.draft.value.values.webhookToken = 'synthetic-discard-me';
     await h.close(); expect(h.confirm).toHaveBeenCalledTimes(1); expect(h.api.patch).not.toHaveBeenCalled(); expect(h.draft.value.values).toEqual({});

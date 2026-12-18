@@ -60,7 +60,7 @@ const applicableFields = computed(() => selected.value ? applicableIntegrationFi
 const hasCredentials = computed(() => applicableFields.value.some(field => field.secret));
 const credentialLocked = computed(() => selected.value?.row.key === 'wechat_mini' && selected.value.row.state === 'CONFIGURED');
 function fieldDisabled(field: ConfigField): boolean { return !editable.value || Boolean(field.secret && !draft.value.replaceSecrets); }
-function fieldPlaceholder(field: ConfigField): string { return field.secret && !draft.value.replaceSecrets ? selected.value?.row.hasSecret ? '已加密保存，修改时请勾选上方选项' : '勾选上方选项后填写凭证' : field.kind === 'pem' ? '粘贴完整 PEM，保留换行' : field.advanced ? '留空沿用服务器配置或默认值' : '请填写'; }
+function fieldPlaceholder(field: ConfigField): string { return field.secret && !draft.value.replaceSecrets ? selected.value?.row.hasSecret ? '已加密保存，修改时请勾选上方选项' : '勾选上方选项后填写凭证' : field.kind === 'pem' ? ['alipay', 'alipay_app'].includes(selected.value?.definition.key ?? '') ? '直接粘贴密钥正文或完整 PEM' : '粘贴完整 PEM，保留换行' : field.advanced ? '留空沿用服务器配置或默认值' : '请填写'; }
 
 async function load(): Promise<void> {
   const id = ++loadId; loading.value = true; loadError.value = '';
@@ -105,7 +105,11 @@ async function save(): Promise<void> {
     await api.patch(`/integrations/${encodeURIComponent(selected.value.row.key)}`, payload);
     ElMessage.success(selected.value.row.key === 'email_otp' ? '邮箱配置已保存。修改发件邮箱或凭证后需重新完成投递验收。' : payload.state === 'CONFIGURED' ? '配置已保存并启用，仍需真实调用验证。' : '配置已保存；没有发起第三方调用。');
     clear(); await load();
-  } catch {
+  } catch (error: any) {
+    if (error?.response?.status === 400) {
+      errors.value._form = typeof error.response.data?.message === 'string' ? error.response.data.message : '填写内容未通过校验，请核对后重新保存。';
+      return;
+    }
     saveUncertain.value = true;
     // A lost response can follow a committed save. Re-read instead of retrying blindly.
     ElMessage.error('保存结果待确认。已重新读取服务状态，请关闭表单并核对后再操作，不要重复提交。');
