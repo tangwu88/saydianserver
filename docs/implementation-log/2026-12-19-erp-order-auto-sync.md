@@ -18,3 +18,13 @@
 - 定向 Worker 42 项通过（新调度 5 项、原订单详情 24 项、Worker 13 项）；最终详情面板 7 项通过，覆盖 READY 后自动更新、只读不排任务、关闭失效、隐藏暂停、网络失败保留状态与自动恢复。
 - `pnpm api:docs:check`、`pnpm typecheck`、`pnpm test`、`pnpm build` 通过；全量阶段 API 1845 项、Worker 215 项通过，153 项既有数据库测试按开关跳过。随后新增隐藏/网络轮询测试，定向重跑全部 7 项通过。
 - `pnpm tools:test`（部署脚本、H5 流程及契约）、`pnpm contracts:client:check`、补充测试后的后台 typecheck 和 `git diff --check` 全部通过。提交前重新 fetch，origin/main 仍为本轮基线269f472，无远端变更。本轮没有登录生产后台操作真实订单或切换生产版本；云端和生产状态以实际 Actions / readiness 另验。
+
+## 用户授权后的中国站发布
+
+- 用户随后要求“上线”。[PR #83](https://github.com/tangwu88/saydianserver/pull/83) 的 CI `50442244712` 对源码 `4ba60c81dbfab6157ec9eafc2f07acb16cc297b5` 全部通过。确认主线仍为基线269f472后，仅将本轮修改合入 `1e2b74f59024aabd189f4dc3ddacadd6b5e1a06c`，合并标题带 `[deploy cn only]`。合并后的文件树与已验收 PR 完全一致，无新增迁移。
+- [主线 CI 与自动部署 50450403650](https://github.com/tangwu88/saydianserver/actions/runs/50450403650) 的 verify、resolve、deploy 全部成功，美国站发布跳过。
+- 增量制品 `17294821965`：实际补丁 5,686,063 字节，复用 24/35 blobs，基线269f472。CI 输出 `runtime_delta_prepared`，服务器输出同版本 `runtime_delta_verified`；目标原始 tar SHA-256 为 `55c6c1d0878649ddd253934cebbba044f85e624be99d809e9cd97d25b580a3c4`。服务端保存基线10秒、还原4秒、加载6秒；从传输开始到完成发布共435秒。
+- 服务器确认 API/Worker/Admin 三个镜像均为目标版本，数据库返回 `No pending migrations to apply`。没有调用手工订单刷新或修改真实订单、卡片、库存进行测试。
+- 发布后独立验收：`/health/ready` 与 `/global/health/ready` 都为 ready、database ok、revision `1e2b74f59024aabd189f4dc3ddacadd6b5e1a06c`；后台首页、订单管理、商城和下载页均返回200。实际 `/admin/assets/index-BFCJBKrr.js` 包含 OrderErpPanel 的自动定时读取和隐藏页面暂停代码。
+- 原始验收回执、主线和发布日志保存在 ignored 的 `artifacts/production-receipt.json`、`main-ci.log`、`deploy-final.log`。这轮确认部署版本与静态资源，未将截图中真实订单的具体状态标记为已读库核验。
+- 本段发布证据仅补记到功能分支文档，显式暂存日志文件并检查差异；不向 main 再推提交，避免重复触发上线。
