@@ -13,17 +13,29 @@ onBeforeUnmount(() => { disposed = true; generation++; clearTimeout(timer); });
 onMounted(() => { if (props.canSync && props.order.erpOrderId) void refresh(false); else void load(); });
 const endpoint = () => `/commerce-orders/${encodeURIComponent(orderId)}/erp`;
 function current(request: number) { return !disposed && request === generation; }
+function schedule(request: number, delay: number, poll = 0): void {
+  clearTimeout(timer);
+  if (!current(request) || !props.order.erpOrderId) return;
+  timer = setTimeout(() => {
+    if (!current(request)) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") { schedule(request, 15_000); return; }
+    void load(request, poll);
+  }, delay);
+}
 async function load(request = ++generation, poll = 0): Promise<void> {
+  clearTimeout(timer);
   try {
     const result = responseData<Record<string, any>>(await api.get(endpoint()));
     if (!current(request)) return;
     snapshot.value = result;
     if (result.state === "PENDING" && poll < 12) {
-      timer = setTimeout(() => { void load(request, poll + 1); }, 2500);
+      schedule(request, 2500, poll + 1);
       return;
     }
     if (result.state === "READY") emit("synced", orderId, result);
-  } catch (cause) { if (current(request)) error.value = readableError(cause); }
+    error.value = "";
+    schedule(request, 15_000);
+  } catch (cause) { if (current(request)) { error.value = readableError(cause); schedule(request, 30_000); } }
   finally { if (current(request)) busy.value = false; }
 }
 async function refresh(showLogs = true): Promise<void> {
@@ -34,7 +46,7 @@ async function refresh(showLogs = true): Promise<void> {
   try {
     if (props.canSync && props.order.erpOrderId) await api.post(endpoint() + "-sync", {});
     if (current(request)) await load(request);
-  } catch (cause) { if (current(request)) error.value = readableError(cause); }
+  } catch (cause) { if (current(request)) { error.value = readableError(cause); schedule(request, 30_000); } }
   finally { if (current(request)) busy.value = false; }
 }
 </script>
