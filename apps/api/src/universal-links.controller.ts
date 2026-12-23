@@ -1,14 +1,21 @@
 import { Controller, Get, Header } from "@nestjs/common";
+import { cnIosStore } from "@saydian/app-contracts";
 import { RawResponse } from "./common/raw-response.decorator";
 
-const APP_ID = "W7SXQ4A226.cc.saidian.app";
+const LEGACY_APP_ID = "W7SXQ4A226.cc.saidian.app";
 
 export const appleAppSiteAssociation = Object.freeze({
   applinks: Object.freeze({
     apps: Object.freeze([]),
     details: Object.freeze([
       Object.freeze({
-        appID: APP_ID,
+        // Only these domestic sharing routes belong to the Hong Kong release.
+        // The existing WeChat callback stays with its registered application.
+        appID: `K7ZJM2BFP5.${cnIosStore.packageId}`,
+        paths: Object.freeze(["/global/saydian-cn/ring/invite", "/global/saydian-cn/ring/respond"]),
+      }),
+      Object.freeze({
+        appID: LEGACY_APP_ID,
         paths: Object.freeze(["/wechat/*", "/global/saydian-cn/ring/invite", "/global/saydian-cn/ring/respond"]),
         components: Object.freeze([
           Object.freeze({

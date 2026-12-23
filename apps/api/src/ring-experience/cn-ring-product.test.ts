@@ -138,11 +138,12 @@ it('keeps the crawler title generic and only names a verified inviter in the ope
   const fetch = vi.fn()
     .mockResolvedValueOnce({ ok:false, status:503 })
     .mockResolvedValueOnce({ ok:true, json:async()=>({ data:{inviterName:'测试好友',expiresAt:'2099-10-02T08:00:00Z'} }) })
-    .mockResolvedValueOnce({ ok:false, status:404 });
-  const run = async (token: string) => {
+    .mockResolvedValueOnce({ ok:false, status:404 })
+    .mockResolvedValueOnce({ ok:true, json:async()=>({ data:{inviterName:'测试好友'} }) });
+  const run = async (token: string, userAgent = 'MicroMessenger') => {
     nodes.clear();
     script.runInNewContext({ document:doc, location:{hash:'#'+token,hostname:'app.saydian.cn'},
-      navigator:{language:'en',userAgent:'MicroMessenger'}, fetch, URL });
+      navigator:{language:'en',userAgent}, fetch, URL });
     await new Promise(resolve => setImmediate(resolve));
   };
   await run('bad');
@@ -164,4 +165,11 @@ it('keeps the crawler title generic and only names a verified inviter in the ope
   expect(doc.title).toBe('邀请已失效 · 赛电SayDian');
   expect(node('open').href).toBeUndefined();
   expect(node('code').textContent).toBeUndefined();
+  await run(code, 'iPhone MicroMessenger');
+  expect(doc.title).toBe('测试好友邀请你加入远程关爱 · 赛电SayDian');
+  expect(node('day').textContent).toContain('复制邀请码');
+  expect(node('code').textContent.replaceAll(' ','')).toBe(code);
+  expect(node('open').href).toBeUndefined();
+  expect(node('open-help').textContent).toContain('微信中无法复制');
+  expect(node('open-help').hidden).toBe(false);
 });

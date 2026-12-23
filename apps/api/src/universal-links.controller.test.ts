@@ -5,7 +5,7 @@ import {
 } from "./universal-links.controller";
 
 describe("UniversalLinksController", () => {
-  it("preserves each WeChat callback and associates only the two Say Ring friend routes", () => {
+  it("binds the published CN app to invitation and reply links while preserving legacy and Say Ring callbacks", () => {
     expect(new UniversalLinksController().association()).toBe(
       appleAppSiteAssociation,
     );
@@ -13,6 +13,10 @@ describe("UniversalLinksController", () => {
       applinks: {
         apps: [],
         details: [
+          {
+            appID: "K7ZJM2BFP5.cc.saidian.app.cn",
+            paths: ["/global/saydian-cn/ring/invite", "/global/saydian-cn/ring/respond"],
+          },
           {
             appID: "W7SXQ4A226.cc.saidian.app",
             paths: ["/wechat/*", "/global/saydian-cn/ring/invite", "/global/saydian-cn/ring/respond"],

@@ -154,11 +154,21 @@ const client = String.raw`
     } catch (error) { invitationError(error.status === 404 || error.status === 410); return; }
     const code = token.match(/.{1,5}/g).join(' ');
     text('code',code);
-    text('day',cnProduct ? '在赛电SayDian 的「远程关爱 → 邀请亲友」中粘贴链接或邀请码。' : label('安装后可再次点击原消息，或输入下方邀请码。','After installing, tap the original message again or enter the invitation code below.'));
+    const copyOnly = cnProduct && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    text('day',copyOnly ? '复制邀请码，在赛电SayDian 的「远程关爱 → 邀请亲友」中粘贴。' :
+      cnProduct ? '在赛电SayDian 的「远程关爱 → 邀请亲友」中粘贴链接或邀请码。' : label('安装后可再次点击原消息，或输入下方邀请码。','After installing, tap the original message again or enter the invitation code below.'));
     button(label('复制邀请码','Copy invitation code'), async () => {
       try { await navigator.clipboard.writeText(token); text('status',label('已复制。','Copied.')); }
       catch (_) { text('status',label('请选中并复制上方邀请码。','Select and copy the code above.')); }
     });
+    // The published CN 1105 build cannot open an associated domain. A same-page
+    // link in WeChat would reload this invitation without transferring the code.
+    if (copyOnly) {
+      el('open-help').hidden = false;
+      text('open-help', '请使用支持关爱邀请的版本。' + (/MicroMessenger/i.test(navigator.userAgent)
+        ? '微信中无法复制时，可长按上方邀请码。' : '无法复制时，可长按上方邀请码。'));
+      return;
+    }
     if (location.hostname !== 'links.saydian.cn') {
       openApp('invite', label('打开 Say Ring','Open Say Ring'));
     }
