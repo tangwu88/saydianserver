@@ -78,6 +78,11 @@ export class HealthController {
     if (metrics.hrv) allowed.push("hrv");
     if (metrics.blood_oxygen) allowed.push("blood_oxygen");
     if (metrics.body_temperature) allowed.push("temperature");
+    // Only watch history is eligible. Never add blood_pressure to the
+    // unconditional metric list or to another product's display flags.
+    if (product === "saydian-app-cn" && (!metric || metric === "blood_pressure")) {
+      return this.health.list(user.id, metric, Number(limit ?? 50), before, allowed, "cn-w8-pressure");
+    }
     // Stress has no existing cloud metric; its local display flag adds no API.
     // 新客户端显式请求独立手表目录。旧客户端继续使用原来的参数和指标清单。
     if (product === "say-ring" && platform === "ios" && u19HealthVersion === "1") {

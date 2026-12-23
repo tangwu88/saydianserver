@@ -159,7 +159,7 @@ export class HealthService {
     limitInput = 50,
     beforeInput?: string,
     allowedMetrics?: readonly HealthMetric[],
-    u19Metrics?: readonly HealthMetric[],
+    watchScope?: readonly HealthMetric[] | "cn-w8-pressure",
   ) {
     const metric = metricInput ? metricMap[metricInput as HealthMetric] : undefined;
     if (metricInput && !metric) throw new BadRequestException("健康指标不正确");
@@ -168,17 +168,36 @@ export class HealthService {
     }
     const limit = Math.min(Number(limitInput), 200);
     const before = healthPageFilter(beforeInput);
+    const filters: Prisma.HealthRecordWhereInput[] = [foldedHealthRecordWhere(), before];
+    if (allowedMetrics) {
+      const base: Prisma.HealthRecordWhereInput = { metric: { in: allowedMetrics.map(key => metricMap[key]) } };
+      if (watchScope === "cn-w8-pressure") {
+        // The CN uploader sends model, origin and a per-member device key.
+        // Older payloads omit optional vendor/category metadata.
+        filters.push({ OR: [base, {
+          metric: PrismaHealthMetric.BLOOD_PRESSURE,
+          sourceModel: "W8-Ultra-R",
+          sourceOrigin: "watch_history",
+          sourceMeasurementSource: "wearable",
+          sourceDeviceKey: { not: null },
+        }] });
+      } else if (watchScope?.length) {
+        filters.push({ OR: [base, {
+          metric: { in: watchScope.map(key => metricMap[key]) },
+          AND: [
+            { sourceMetadata: { path: ["vendor"], equals: "urion" } },
+            { sourceMetadata: { path: ["deviceCategory"], equals: "watch" } },
+          ],
+        }] });
+      } else {
+        filters.push(base);
+      }
+    }
     const records = await this.prisma.healthRecord.findMany({
       where: {
         userId,
         ...(metric ? { metric } : {}),
-        AND: [foldedHealthRecordWhere(), before, ...(allowedMetrics ? [u19Metrics?.length ? { OR: [
-          { metric: { in: allowedMetrics.map(key => metricMap[key]) } },
-          { metric: { in: u19Metrics.map(key => metricMap[key]) }, AND: [
-            { sourceMetadata: { path: ["vendor"], equals: "urion" } },
-            { sourceMetadata: { path: ["deviceCategory"], equals: "watch" } },
-          ] },
-        ] } : { metric: { in: allowedMetrics.map(key => metricMap[key]) } }] : [])],
+        AND: filters,
       },
       orderBy: [{ observedAt: "desc" }, { id: "desc" }],
       take: limit,
