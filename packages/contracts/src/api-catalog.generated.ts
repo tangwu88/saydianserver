@@ -27924,6 +27924,38 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "CnProductShareController.page",
+      "method": "GET",
+      "path": "/global/saydian-cn/ring/product/:id",
+      "auth": "public",
+      "roles": [],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "raw-or-legacy",
+      "source": "apps/api/src/commerce/ring-product-share.controller.ts",
+      "summary": "赛电SayDian 国内版商品分享",
+      "request": "id 为公开商品 UUID",
+      "response": "简体中文 HTML 和商品标题，跳转至商城原商品",
+      "dependency": "仅中国站公开目录，下架或编号错误时返回 404 和商城入口",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/commerce/ring-product-share.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "ContentController.categories",
       "method": "GET",
       "path": "/api/saydian-app/v2/content/categories",
@@ -49230,7 +49262,7 @@ export const apiCatalog: ApiCatalog = {
       "source": "apps/api/src/ring-experience/ring-experience.controller.ts",
       "summary": "按App读取戒指新功能开关",
       "request": "product=say-ring/saydian-app-cn，省略保持Say Ring；CN需clientRevision=cn-ring-v1",
-      "response": "Say Ring保留{sharing,care,firmware}；CN另含product、clientUpgradeRequired，未升级客户端不开放",
+      "response": "Say Ring保留{sharing,care,firmware}；CN另含product、productSharePage（商城标题页是否可用）、clientUpgradeRequired，未升级客户端不开放",
       "dependency": "中国站开关；CN不开放固件；分享/邀请/消息接口同样按query product隔离，身份与健康授权仍沿用原账号",
       "successStatus": 200,
       "contract": {

@@ -14,7 +14,7 @@ import { CommerceWithdrawalService } from "./commerce-withdrawal.service";
 import { SupportModule } from "../support/support.module";
 import { MembersModule } from "../members/members.module";
 import { CommerceMemberProfileController } from "./commerce-member-profile.controller";
-import { RingProductShareController } from "./ring-product-share.controller";
+import { CnProductShareController, RingProductShareController } from "./ring-product-share.controller";
 import { CatalogPagesController, MallRobotsController } from "./catalog-pages.controller";
 
 @Module({
@@ -27,6 +27,7 @@ import { CatalogPagesController, MallRobotsController } from "./catalog-pages.co
     CommerceEmployeeController,
     CommerceMemberProfileController,
     RingProductShareController,
+    CnProductShareController,
   ],
   providers: [
     MiniShareService,

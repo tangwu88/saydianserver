@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **697 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **698 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -375,7 +375,7 @@
 | `GET /api/saydian-app/v2/health/reports/:id/full` | 查看已解锁详细健康报告 | member | path:id；id=报告UUID | AI标识、证据索引、局限及详细内容；非诊断 | 核心服务 |
 | `GET /api/saydian-app/v2/health/reports/:id/export` | 按需导出详细健康报告 | member | path:id；id=已解锁且生成完成的报告UUID | application/pdf文件流；不长期重复保存PDF | 报告字体服务 |
 | `POST /api/saydian-app/v2/health/reports/:id/retry` | 重试失败的报告 | member | path:id；id=报告UUID；国际必须仍同意当前已审health_ai_analysis版本 | 重新排队后的报告；撤回授权/文档未发布/版本过期拒绝入队；生成失败时次数已返还 | AI供应商 |
-| `GET /api/saydian-app/v2/ring/capabilities` | 按App读取戒指新功能开关 | public | query:product?，query:clientRevision?；product=say-ring/saydian-app-cn，省略保持Say Ring；CN需clientRevision=cn-ring-v1 | Say Ring保留{sharing,care,firmware}；CN另含product、clientUpgradeRequired，未升级客户端不开放 | 中国站开关；CN不开放固件；分享/邀请/消息接口同样按query product隔离，身份与健康授权仍沿用原账号 |
+| `GET /api/saydian-app/v2/ring/capabilities` | 按App读取戒指新功能开关 | public | query:product?，query:clientRevision?；product=say-ring/saydian-app-cn，省略保持Say Ring；CN需clientRevision=cn-ring-v1 | Say Ring保留{sharing,care,firmware}；CN另含product、productSharePage（商城标题页是否可用）、clientUpgradeRequired，未升级客户端不开放 | 中国站开关；CN不开放固件；分享/邀请/消息接口同样按query product隔离，身份与健康授权仍沿用原账号 |
 | `POST /api/saydian-app/v2/ring/shares/open` | 匿名读取分享快照 | public | query:product?；{token} | {snapshot,expiresAt,sharerName,projectNames,titleRef} | 7天有效；标题引用来自分享令牌摘要，只用于 H5 标题 |
 | `POST /api/saydian-app/v2/ring/shares/respond` | 访客选择预设回应 | public | query:product?；{token,kind,visitor:UUID} | {ok} | 分享有效期、访客去重；每条新回应创建一条分享者通知 |
 | `POST /api/saydian-app/v2/ring/shares/member-response` | 会员选择署名或匿名回应 | member | query:product?；{token,kind,named} | {ok} | 署名校验双方关爱关系 |

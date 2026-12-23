@@ -24,6 +24,26 @@ const css = `
   :focus-visible { outline:3px solid #257758; outline-offset:3px }
 `;
 
+const cnLinkStyles = `
+  h1 { overflow-wrap:anywhere; text-wrap:balance }
+  body { color:#242a34; background:#f7f7f5; padding:clamp(14px,4vw,2rem) }
+  main { border:1px solid #e8ebf0; border-radius:1.35rem; padding:clamp(1rem,5.6vw,2rem) }
+  header { color:#285c68; margin-bottom:1.25rem }
+  h1 { font-size:clamp(1.45rem,6vw,2.1rem); line-height:1.4; margin-bottom:.7em }
+  #note, #day { color:#475165; font-size:.96rem; margin:1rem 0 }
+  #code:not(:empty) {
+    color:#30364f; background:#f1f3fb; border-radius:12px; text-align:center; padding:1rem .35rem;
+    font:600 clamp(.9rem,4.5vw,1.2rem)/1.5 ui-monospace,monospace;
+    letter-spacing:.015em; user-select:all; -webkit-user-select:all; text-wrap:balance
+  }
+  #actions button, footer a { width:100%; text-align:center; border-radius:12px; font-weight:600 }
+  #actions button { color:#285c68; background:#e8f1f1; border:none }
+  footer { border:none; padding:0; margin-top:.75rem }
+  footer a { background:#285c68; border-color:#285c68 }
+  #open-help { color:#586177; margin-bottom:0; font-size:.875rem }
+  p:empty, dl:empty { display:none }
+`;
+
 const client = String.raw`
   const browserLocale = (navigator.language || 'en').toLowerCase();
   const en = document.body.dataset.product !== 'saydian-app-cn' && (!/^zh(?:-|$)/.test(browserLocale) || /(?:^|-)(hant|tw|hk|mo)(?:-|$)/.test(browserLocale));
@@ -91,30 +111,49 @@ const client = String.raw`
     if (/MicroMessenger/i.test(navigator.userAgent)) {
       el('open-help').hidden = false;
       text('open-help', cnProduct ? (route === 'invite'
-        ? '微信中如未打开 App，可点右上角选择在浏览器打开，或复制邀请码到赛电SayDian 的「邀请亲友」中输入。'
+        ? '微信中如未打开 App，请点右上角，选择在浏览器中打开。'
         : '微信中如未打开 App，可点右上角选择在浏览器打开。') : label(
         '如未打开 Say Ring，请点微信右上角选择在浏览器中打开。',
         'If Say Ring does not open, use the WeChat menu to open this link in your browser.'));
     }
   }
+  function invitationError(expired) {
+    if (!cnProduct) { unavailable(); return; }
+    const heading = expired ? '邀请已失效' : '暂时无法打开邀请';
+    text('title',heading);
+    document.title = heading + ' · 赛电SayDian';
+    text('status',expired ? '请让亲友重新发送邀请链接。' : '请检查网络，稍后重试。');
+    if (!expired) button('重新加载', () => void invite());
+  }
   async function invite() {
+    if (cnProduct) {
+      el('actions').replaceChildren();
+      text('status','');
+      document.title = '赛电SayDian · 远程关爱邀请';
+    }
     text('title',label('远程关爱邀请','Care invitation'));
-    if (!/^[A-HJ-NP-Z2-9]{20}$/.test(token)) { unavailable(); return; }
+    if (!/^[A-HJ-NP-Z2-9]{20}$/.test(token)) { invitationError(true); return; }
     let inviter = '';
     try {
       const result = await post('care/invitations/preview', {code:token});
       inviter = typeof result.inviterName === 'string' ? result.inviterName.trim() : '';
-      if (!cnProduct && inviter) {
+      if (inviter) {
         const title = label(inviter + '邀请你加入远程关爱', 'Care invitation from ' + inviter);
         text('title', title);
         document.title = title + ' · Say Ring';
       }
-    } catch (_) { unavailable(); return; }
-    text('note',(cnProduct && inviter ? inviter + ' 邀请你加入远程关爱。' : '') +
-      label('在 App 接受邀请，可自行选择要分享的健康指标。','Accept in Say Ring and choose which health metrics to share.'));
+      if (cnProduct) {
+        const expires = new Date(result.expiresAt);
+        const expiry = result.expiresAt && Number.isFinite(expires.getTime())
+          ? '，有效期至' + expires.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
+        text('note','邀请仅可使用一次' + expiry + '。接受时由你选择共享哪些记录，也可以只互相问候。');
+      } else {
+        text('note',label('在 App 接受邀请，可自行选择要分享的健康指标。','Accept in Say Ring and choose which health metrics to share.'));
+      }
+    } catch (error) { invitationError(error.status === 404 || error.status === 410); return; }
     const code = token.match(/.{1,5}/g).join(' ');
     text('code',code);
-    text('day',label('安装后可再次点击原消息，或输入下方邀请码。','After installing, tap the original message again or enter the invitation code below.'));
+    text('day',cnProduct ? '在赛电SayDian 的「远程关爱 → 邀请亲友」中粘贴链接或邀请码。' : label('安装后可再次点击原消息，或输入下方邀请码。','After installing, tap the original message again or enter the invitation code below.'));
     button(label('复制邀请码','Copy invitation code'), async () => {
       try { await navigator.clipboard.writeText(token); text('status',label('已复制。','Copied.')); }
       catch (_) { text('status',label('请选中并复制上方邀请码。','Select and copy the code above.')); }
@@ -173,7 +212,8 @@ function html(mode: string, nonce: string, launchOrigin: string, language: 'zh-H
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeShareHtml(previewTitle)}">
 <meta property="og:title" content="${escapeShareHtml(previewTitle)}">
 <meta property="og:description" content="${escapeShareHtml(description)}">
-<title>${escapeShareHtml(titles?.documentTitle ?? previewTitle)}</title><style nonce="${nonce}">${css}${sharing ? shareStyles : ""}</style>
+${cn ? `<meta name="description" content="${escapeShareHtml(description)}"><meta name="twitter:description" content="${escapeShareHtml(description)}">` : ""}
+<title>${escapeShareHtml(titles?.documentTitle ?? previewTitle)}</title><style nonce="${nonce}">${css}${sharing ? shareStyles : ""}${cn && !sharing ? cnLinkStyles : ""}</style>
 </head><body data-mode="${mode}" data-launch-origin="${launchOrigin}" data-product="${product}">${sharing ? branded(shareLayout(escapeShareHtml(heading))) : branded(`<main>
 <header>Say Ring</header><h1 id="title">${escapeShareHtml(heading)}</h1>
 <p id="day"></p><p id="code"></p><p id="note"></p>
