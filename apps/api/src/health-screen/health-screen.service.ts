@@ -452,7 +452,17 @@ export class HealthScreenService {
       if (e instanceof HealthScreenError) reasons.push(e.message);
       else throw e;
     }
-    const credits = await availableAnalysisCredits(tx, userId);
+    // Only this product uses the trial. A completed report keeps its slot
+    // after withdrawal; an unsuccessful job releases its reservation.
+    const trialRemaining = sourceProduct === "saydian-app-cn" && cardiovascular && !bypass
+      ? Math.max(0, 10 - await tx.memberHealthAnalysis.count({
+          where: {
+            userId, sourceProduct, kind: CARDIOVASCULAR_KIND, usedCnCardioTrial: true,
+            OR: [{ status: { in: ["QUEUED", "GENERATING", "READY"] } }, { generatedAt: { not: null } }],
+          },
+        }))
+      : 0;
+    const credits = trialRemaining + await availableAnalysisCredits(tx, userId);
     if (!bypass && !covered && credits < 1)
       reasons.push("没有可用的健康报告次数");
     if (
@@ -485,6 +495,7 @@ export class HealthScreenService {
       canGenerate: reasons.length === 0,
       reasons,
       credits,
+      trialRemaining,
       consentBypass: bypass,
       creditBypass: bypass,
       consent,
@@ -543,7 +554,7 @@ export class HealthScreenService {
             requestId,
             { days, recordCount: facts.recordCount },
           );
-          const { consent: _consent, ...publicAvailability } = availability;
+          const { consent: _consent, trialRemaining: _trial, ...publicAvailability } = availability;
           return {
             ...facts,
             member: {
@@ -709,7 +720,7 @@ export class HealthScreenService {
               }));
           }
           if (sourceProduct === "saydian-app-cn" && latest && !await cnCardiovascularFactsAllowed(tx, latest.facts)) latest = null;
-          const { consent: _consent, ...availability } =
+          const { consent: _consent, trialRemaining: _trial, ...availability } =
             await this.availability(
               tx,
               memberId,
@@ -1388,6 +1399,7 @@ export class HealthScreenService {
               ...(sourceProduct ? { sourceProduct } : {}),
               actorType: actor.type,
               actorId: actor.id,
+              usedCnCardioTrial: available.trialRemaining > 0,
               consentBypass: bypass,
               consentSnapshot: consent,
               requestKey: body.requestKey,
@@ -1404,7 +1416,7 @@ export class HealthScreenService {
                 : {}),
             },
           });
-          if (!bypass) await consumeAnalysisCredit(tx, memberId, id);
+          if (!bypass && available.trialRemaining === 0) await consumeAnalysisCredit(tx, memberId, id);
           await tx.outboxEvent.create({
             data: {
               eventId: `${specialty ? "member-cardiovascular-analysis" : "member-health-analysis"}:${id}`,

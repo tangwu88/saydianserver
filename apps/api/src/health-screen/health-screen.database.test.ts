@@ -1238,12 +1238,34 @@ describe.runIf(process.env.RUN_HEALTH_SCREEN_DATABASE_TESTS === "1")(
         expect((await controller.consent(user)).granted).toBe(true);
         expect(await db.healthProfile.findUnique({ where: { userId } })).toEqual(generic);
         const view = await controller.risk(user, { days: "7" }, request);
+        const sharedCredits = await db.$transaction(tx => availableAnalysisCredits(tx, userId));
+        expect(view.availability.credits).toBe(sharedCredits + 10);
         expect(view.availability.canGenerate).toBe(true);
         const body = { days: 7, inputDigest: view.inputDigest, requestKey: randomUUID() };
         const results = await Promise.all([controller.generate(user, body, request),controller.generate(user, body, request)]);
         expect(results[0].id).toBe(results[1].id);
         expect((await db.memberHealthAnalysis.findUnique({ where: { id: results[0].id } }))?.sourceProduct).toBe("saydian-app-cn");
-        expect(await db.reportCreditLedger.count({ where: { memberHealthAnalysisId: results[0].id, type: "CONSUME" } })).toBe(1);
+        expect(await db.reportCreditLedger.count({ where: { memberHealthAnalysisId: results[0].id, type: "CONSUME" } })).toBe(0);
+        expect((await controller.risk(user, { days: "7" }, request)).availability.credits).toBe(sharedCredits + 9);
+        await db.memberHealthAnalysis.update({where: {id: results[0].id}, data: {status: "FAILED"}});
+        expect((await controller.risk(user, { days: "7" }, request)).availability.credits).toBe(sharedCredits + 10);
+        // Previously completed trial reports still count after consent withdrawal.
+        const trialIds = Array.from({length: 10}, () => randomUUID());
+        const template = await db.memberHealthAnalysis.findUniqueOrThrow({where: {id: results[0].id}});
+        await db.memberHealthAnalysis.createMany({data: trialIds.map(id => ({
+          id, userId, kind: template.kind, sourceProduct: template.sourceProduct,
+          actorType: template.actorType, actorId: template.actorId, consentSnapshot: template.consentSnapshot,
+          usedCnCardioTrial: true, requestKey: randomUUID(), inputDigest: template.inputDigest,
+          windowDays: 7, period: {}, facts: {}, evidenceIndex: [], scoreSnapshot: {},
+          templateVersion: template.templateVersion, status: "REVOKED", generatedAt: new Date(),
+        }))});
+        try {
+          expect((await controller.risk(user, {days: "7"}, request)).availability.credits).toBe(sharedCredits);
+          const paid = await controller.generate(user, {...body, requestKey: randomUUID()}, request);
+          expect(await db.reportCreditLedger.count({where: {memberHealthAnalysisId: paid.id, type: "CONSUME"}})).toBe(1);
+        } finally {
+          await db.memberHealthAnalysis.deleteMany({where: {id: {in: trialIds}}});
+        }
         await expect(controller.report({ id: otherId } as never, results[0].id, request)).rejects.toMatchObject({ status: 403 });
         const history = await controller.history(user, undefined as never);
         expect(history.items.some(item=>item.id===results[0].id)).toBe(true);
