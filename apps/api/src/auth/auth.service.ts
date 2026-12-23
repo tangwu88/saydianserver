@@ -52,7 +52,7 @@ import { usMigrationStatus } from "./us-migration-status";
 const accessLifetimeSeconds = 15 * 60;
 const dayMs = 24 * 60 * 60 * 1000;
 const defaultSessionDays = 30;
-const chinaSayRingSessionDays = 365;
+const chinaWearableAppSessionDays = 365;
 
 interface MemberSessionOptions {
   sessionId?: string;
@@ -751,8 +751,8 @@ export class AuthService {
     { sessionId = randomUUID(), product }: MemberSessionOptions = {},
   ): Promise<SessionContract> {
     const site = process.env.DEPLOYMENT_SITE ?? "cn";
-    const lifetimeDays = product === "say-ring" && site === "cn"
-      ? chinaSayRingSessionDays
+    const lifetimeDays = site === "cn" && (product === "say-ring" || product === "saydian-app-cn")
+      ? chinaWearableAppSessionDays
       : defaultSessionDays;
     const createdAt = new Date();
     const accessJti = randomUUID();

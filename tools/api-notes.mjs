@@ -249,7 +249,7 @@ export const notes = {
   "AuthController.requestSms": entry("发送验证码", "{mobile,usage:register/reset_password}", "发送状态；不返回验证码", "短信供应商"),
   "AuthController.registerWithSms": entry("短信注册", "{mobile,code,password,nickname?,consentVersion}", "Session", "短信供应商"),
   "AuthController.resetPassword": entry("验证码重置密码", "国内{mobile,code,password/newPassword}；国际{challengeId,code,password,product?}", "Session；旧会话失效", "对应部署的验证码供应商"),
-  "AuthController.refresh": entry("轮换刷新令牌", "{refreshToken}。客户端串行刷新并替换令牌。中国站 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。", "Session，访问令牌有效期 15 分钟"),
+  "AuthController.refresh": entry("轮换刷新令牌", "{refreshToken}。客户端串行刷新并替换令牌。中国站赛电国内版和 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。", "Session，访问令牌有效期 15 分钟"),
   "AuthController.logout": entry("退出当前会话", undefined, "{loggedOut:true}"),
   "AuthController.deleteAccount": entry("提交账号注销申请", undefined, "注销任务；并非立即删除全部数据"),
   "MembersController.profile": entry("本人资料", undefined, "Profile；id仍为UUID；国际版memberNo为稳定数字展示编号，promo_code是现有App我的页面的同值展示别名，不用于鉴权或推广归属"),

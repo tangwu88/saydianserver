@@ -214,7 +214,7 @@
 | `POST /api/saydian-app/v2/auth/sms-code` | 发送验证码 | public | {mobile,usage:register/reset_password} | 发送状态；不返回验证码 | 短信供应商 |
 | `POST /api/saydian-app/v2/auth/register-with-sms` | 短信注册 | public | {mobile,code,password,nickname?,consentVersion} | Session | 短信供应商 |
 | `POST /api/saydian-app/v2/auth/reset-password` | 验证码重置密码 | public | 国内{mobile,code,password/newPassword}；国际{challengeId,code,password,product?} | Session；旧会话失效 | 对应部署的验证码供应商 |
-| `POST /api/saydian-app/v2/auth/refresh` | 轮换刷新令牌 | public | {refreshToken}。客户端串行刷新并替换令牌。中国站 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。 | Session，访问令牌有效期 15 分钟 | 核心服务 |
+| `POST /api/saydian-app/v2/auth/refresh` | 轮换刷新令牌 | public | {refreshToken}。客户端串行刷新并替换令牌。中国站赛电国内版和 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。 | Session，访问令牌有效期 15 分钟 | 核心服务 |
 | `POST /api/saydian-app/v2/auth/logout` | 退出当前会话 | member | 无请求体 | {loggedOut:true} | 核心服务 |
 | `GET /api/saydian-app/v2/auth/migration-status` | 查询本人美国迁移核验状态 | member | 仅美国部署、当前会员会话；不接受账号参数 | {completed:false} 或已核验批次、来源/目标账号和域名、verifiedAt | 私有迁移凭证；未完成迁移不得复制手机缓存 |
 | `POST /api/saydian-app/v2/auth/delete-account` | 提交账号注销申请 | member | 无请求体 | 注销任务；并非立即删除全部数据 | 核心服务 |

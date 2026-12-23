@@ -12571,7 +12571,7 @@
       "envelope": "v2",
       "source": "apps/api/src/auth/auth.controller.ts",
       "summary": "轮换刷新令牌",
-      "request": "{refreshToken}。客户端串行刷新并替换令牌。中国站 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。",
+      "request": "{refreshToken}。客户端串行刷新并替换令牌。中国站赛电国内版和 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。",
       "response": "Session，访问令牌有效期 15 分钟",
       "dependency": "核心服务",
       "successStatus": 201,

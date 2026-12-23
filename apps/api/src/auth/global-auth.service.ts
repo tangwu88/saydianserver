@@ -679,8 +679,7 @@ export class GlobalAuthService {
       },
     );
     // Only a successful, single-use recovery challenge reaches session issuance.
-    const product = body.product === "say-ring" ? "say-ring" : undefined;
-    return this.auth.issueSession(userId, { product });
+    return this.auth.issueSession(userId, { product: globalLegalProduct(body.product) });
   }
 
   private async consume<T>(

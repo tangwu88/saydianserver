@@ -826,7 +826,7 @@ describe("global registration challenges", () => {
     ).rejects.toThrow("UTF-8");
     expect(h.sessions).toHaveLength(0);
   });
-  it.each([undefined, "say-ring"])("resets a verified account for %s and revokes previous sessions in the same transaction", async (product) => {
+  it.each([undefined, "say-ring", "saydian-app-cn"])("resets a verified account for %s and revokes previous sessions in the same transaction", async (product) => {
     const h = harness();
     h.users().set("member", {
       id: "member",
@@ -845,7 +845,7 @@ describe("global registration challenges", () => {
       code: h.delivery.send.mock.calls[0]![0].code,
       password: "Synthetic-new-password!",
     });
-    expect(h.auth.issueSession).toHaveBeenCalledWith("member", { product });
+    expect(h.auth.issueSession).toHaveBeenCalledWith("member", { product: product ?? "saydian-global" });
     expect(h.users().get(session.member.id).passwordHash).not.toBe("old");
     expect(h.tx.userSession.updateMany).toHaveBeenCalledWith({
       where: { userId: "member", revokedAt: null },
