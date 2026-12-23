@@ -1,4 +1,4 @@
-import { parseDownloadManifest } from "@saydian/app-contracts";
+import { cnIosStore, parseDownloadManifest, validateCnIosStore } from "@saydian/app-contracts";
 import { safeObject } from "../common/crypto";
 
 export type GlobalDownloadProduct =
@@ -15,7 +15,7 @@ const packageIdsByProduct: Record<
   },
   "saydian-app-cn": {
     android: "cc.saidian.app",
-    ios: "",
+    ios: cnIosStore.packageId,
     harmonyos: "cc.saidian.app.hm",
   },
   "say-ring": {
@@ -68,6 +68,7 @@ export function parseGlobalDownloadManifest(
     };
   });
   const manifest = parseDownloadManifest({ ...body, releases });
+  if (product === "saydian-app-cn") validateCnIosStore(manifest);
   return {
     ...manifest,
     ...(product === "saydian-app-cn" ? { product } : {}),

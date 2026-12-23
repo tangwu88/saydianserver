@@ -35,10 +35,12 @@ describe("refresh token rotation", () => {
   it.each<[string | undefined, GlobalLegalProduct | undefined, number]>([
     ["cn", "say-ring", 365],
     [undefined, "say-ring", 365],
-    ["cn", "saydian-app-cn", 30],
+    ["cn", "saydian-app-cn", 365],
+    [undefined, "saydian-app-cn", 365],
     ["cn", "saydian-global", 30],
     ["cn", undefined, 30],
     ["us", "say-ring", 30],
+    ["us", "saydian-app-cn", 30],
   ])("site %s product %s gets %i days from authentication", async (site, product, days) => {
     vi.stubEnv("DEPLOYMENT_SITE", site);
     const { service, db, user } = memberSession();
@@ -49,18 +51,21 @@ describe("refresh token rotation", () => {
     expect(result.expiresAt).toBe(new Date(issuedAt.getTime() + 15 * 60_000).toISOString());
   });
 
-  it("preserves a storefront-issued session ID and applies the app term to the native code-login response", async () => {
-    vi.stubEnv("DEPLOYMENT_SITE", "cn");
-    const { service, db, user } = memberSession();
-    const sessionId = "2a4ab169-ca47-4434-a1a9-a98fbf9b36f1";
-    await service.issueMallSession(user.id, { sessionId });
-    expect(db.userSession.create.mock.calls[0]![0].data).toMatchObject({
-      id: sessionId, expiresAt: new Date(issuedAt.getTime() + 30 * day),
-    });
-    const result = await service.issueMallSession(user.id, { product: "say-ring" });
-    expect(result.user.id).toBe(user.id);
-    expect(db.userSession.create.mock.calls[1]![0].data.expiresAt).toEqual(new Date(issuedAt.getTime() + 365 * day));
-  });
+  it.each(["say-ring", "saydian-app-cn"] as const)(
+    "applies the app term to %s code login and preserves the storefront term",
+    async (product) => {
+      vi.stubEnv("DEPLOYMENT_SITE", "cn");
+      const { service, db, user } = memberSession();
+      const sessionId = "2a4ab169-ca47-4434-a1a9-a98fbf9b36f1";
+      await service.issueMallSession(user.id, { sessionId });
+      expect(db.userSession.create.mock.calls[0]![0].data).toMatchObject({
+        id: sessionId, expiresAt: new Date(issuedAt.getTime() + 30 * day),
+      });
+      const result = await service.issueMallSession(user.id, { product });
+      expect(result.user.id).toBe(user.id);
+      expect(db.userSession.create.mock.calls[1]![0].data.expiresAt).toEqual(new Date(issuedAt.getTime() + 365 * day));
+    },
+  );
 
   it.each([30, 365])("rotates without extending an existing %i-day session and rejects the exact deadline", async (days) => {
     const { service, db, user } = memberSession();

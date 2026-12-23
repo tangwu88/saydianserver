@@ -20,6 +20,7 @@ export function ringClientAvailability(input: unknown, revision: unknown) {
   if (product === ringProduct) return available;
   const ready = revision === cnRingRevision;
   return { product, sharing: ready && available.sharing, care: ready && available.care,
+    productSharePage: ready && process.env.DEPLOYMENT_SITE !== "us",
     firmware: false, clientUpgradeRequired: !ready };
 }
 

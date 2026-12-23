@@ -7,7 +7,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, getAdminRoles, readableError, responseData } from "../api";
-import { canAdminResource } from "@saydian/app-contracts";
+import { canAdminResource, cnIosStore } from "@saydian/app-contracts";
 import { openHealthScreen } from "@saydian/health-screen-ui/open-window";
 import PartnerAssignmentDialog from "../components/PartnerAssignmentDialog.vue";
 import CommerceWorkspace from "../components/CommerceWorkspace.vue";
@@ -463,7 +463,7 @@ async function withDownloadSetting(loadedRows: Row[]): Promise<Row[]> {
     { key: "app_update", name: "赛电 App 更新" },
     { key: "global_app_update", name: "SAYDIAN Health 更新" },
     { key: "say_ring_app_update", name: "Say Ring App 更新" },
-    { key: "cn_app_update", name: "赛电健康（简体中文版）App 更新" },
+    { key: "cn_app_update", name: "赛电SayDian（简体中文版）App 更新" },
     { key: "say_ring_app_display", name: "Say Ring 显示设置" },
     { key: "say_ring_ios_health_display", name: "Say Ring iOS 只读健康指标" },
     { key: "say_ring_ios_module_display", name: "Say Ring 三端百科与商城显示" },
@@ -2144,7 +2144,7 @@ onBeforeUnmount(() => {
             <el-alert title="启用时至少填写客服电话或微信公众号；关闭后可保留联系方式，但 App 不会展示。" type="warning" :closable="false" />
           </template>
           <template v-else-if="isAppUpdateSetting(form.key) && form.downloadEditor">
-            <el-alert :title="form.key === 'cn_app_update' ? '仅更新赛电健康简体中文版（cc.saidian.app），不影响其他 App。' : form.key === 'say_ring_app_update' ? '仅更新 Say Ring。' : form.key === 'app_update' ? '仅更新原赛电下载页 /down/legacy，不影响 Health。' : '仅更新 Health 下载页 /down 与 /global/down。等待审核时不保存安装链接。'" type="warning" :closable="false" show-icon />
+            <el-alert :title="form.key === 'cn_app_update' ? `仅更新${cnIosStore.name}。iOS 套装 ID 为 ${cnIosStore.packageId}，Apple ID 为 ${cnIosStore.appleId}。安卓包名为 cc.saidian.app。` : form.key === 'say_ring_app_update' ? '仅更新 Say Ring。' : form.key === 'app_update' ? '仅更新原赛电下载页 /down/legacy，不影响 Health。' : '仅更新 Health 下载页 /down 与 /global/down。等待审核时不保存安装链接。'" type="warning" :closable="false" show-icon />
             <el-form-item label="发布时间" class="download-published-at">
               <el-input v-model="form.downloadEditor.publishedAt" placeholder="ISO 8601，如 2026-09-06T00:00:00+08:00">
                 <template #append><el-button @click="setDownloadPublishedNow">设为现在</el-button></template>

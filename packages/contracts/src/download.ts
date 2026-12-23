@@ -34,6 +34,50 @@ export interface DownloadManifestContract {
   releases: DownloadReleaseContract[];
 }
 
+/** Published mainland iOS listing. The SKU is not a bundle identifier. */
+export const cnIosStore = {
+  name: "赛电SayDian",
+  subtitle: "智能手表与戒指的活动和睡眠记录",
+  packageId: "cc.saidian.app.cn",
+  appleId: "6838541795",
+  sku: "SAYDIAN-CN-IOS-HK-20261124",
+} as const;
+
+/** Adapt only the known, pre-registration CN row on reads. Never rewrite a new submission. */
+export function readCnDownloadSetting(input: unknown): unknown {
+  const source = recordValue(input, "中文版下载配置无效");
+  if (source.realm !== "global" || source.product !== "saydian-app-cn" || !Array.isArray(source.releases))
+    return input;
+  return {
+    ...source,
+    releases: source.releases.map((item: unknown) => {
+      const row = recordValue(item, "版本配置无效");
+      if (row.platform !== "ios" || row.packageId !== "") return row;
+      if (row.status === "coming_soon") return { ...row, packageId: cnIosStore.packageId };
+      const target = recordValue(row.destination, "下载地址无效");
+      if (row.status !== "available" || row.versionName !== "1.0.17" || row.buildNumber !== 1363 ||
+          target.kind !== "app_store" || target.url !== "https://apps.apple.com/cn/app/say-ring/id6816549943")
+        return row;
+      // The independently verified 1.0.1 build is the fallback for that stale row only.
+      return {
+        platform: "ios", packageId: cnIosStore.packageId, status: "available",
+        versionName: "1.0.1", buildNumber: 1105,
+        destination: { kind: "app_store", url: `https://apps.apple.com/cn/app/id${cnIosStore.appleId}` },
+      };
+    }),
+  };
+}
+
+export function validateCnIosStore(manifest: DownloadManifestContract): void {
+  const dest = manifest.releases.find((r) => r.platform === "ios")?.destination;
+  if (dest?.kind !== "app_store") return;
+  const url = new URL(dest.url);
+  const path = /^\/(?:[a-z]{2}\/)?app\/(?:[^/]+\/)?id([0-9]+)\/?$/i.exec(url.pathname);
+  if (url.origin !== "https://apps.apple.com" || url.username || url.password ||
+      url.search || url.hash || path?.[1] !== cnIosStore.appleId)
+    throw new Error(`赛电SayDian 的 App Store 地址必须指向 Apple ID ${cnIosStore.appleId}`);
+}
+
 const directExtensions: Record<Exclude<DownloadPlatform, "ios">, string> = {
   android: ".apk",
   harmonyos: ".hap",

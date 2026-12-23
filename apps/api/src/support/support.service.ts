@@ -28,6 +28,7 @@ import { IntegrationSecretsService } from "../common/integration-secrets.service
 import { markIntegrationVerified } from "../common/integration-health";
 import { sayRingIosModuleVisibility } from "../common/say-ring-module-visibility";
 
+import { readCnDownloadSetting } from "@saydian/app-contracts";
 import { parseGlobalDownloadManifest } from "./global-download-manifest";
 import { PublicImageVariants, publicImageWidth } from "./public-image-variants";
 import { normalizePublishedGlobalSupport } from "./global-support-config";
@@ -258,7 +259,10 @@ export class SupportService implements OnModuleInit, OnModuleDestroy {
     if (!setting?.public) throw new NotFoundException("暂未发布更新信息");
     try {
       return product
-        ? parseGlobalDownloadManifest(setting.value, globalProduct)
+        ? parseGlobalDownloadManifest(
+            globalProduct === "saydian-app-cn" ? readCnDownloadSetting(setting.value) : setting.value,
+            globalProduct,
+          )
         : parseDownloadManifest(setting.value);
     } catch {
       throw new ServiceUnavailableException("下载信息暂时不可用");

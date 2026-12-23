@@ -494,11 +494,42 @@ describe("Chinese app isolated updates", () => {
               versionName: release.versionName,
               buildNumber: release.buildNumber,
               status: "coming_soon",
-              packageId: release.platform === "ios" ? "" : "cc.saidian.app.hm",
+              packageId: release.platform === "ios" ? "cc.saidian.app.cn" : "cc.saidian.app.hm",
             },
       ),
     };
   }
+  it("serves the verified CN listing for the old blank-package Say Ring row only on read", async () => {
+    const value = cnManifest();
+    const stale = {
+      ...value, releases: value.releases.map(r => r.platform === "ios" ? {
+        platform: "ios", status: "available", packageId: "", versionName: "1.0.17", buildNumber: 1363,
+        destination: { kind: "app_store", url: "https://apps.apple.com/cn/app/say-ring/id6816549943" },
+      } : r),
+    };
+    const before = JSON.stringify(stale);
+    const fixed = await serviceWith({ public: true, value: stale }).appUpdateConfig("saydian-app-cn");
+    expect(fixed.releases[1]).toMatchObject({
+      packageId: "cc.saidian.app.cn", versionName: "1.0.1", buildNumber: 1105,
+      destination: { kind: "app_store", url: "https://apps.apple.com/cn/app/id6838541795" },
+    });
+    const unchanged = parseGlobalDownloadManifest(value, "saydian-app-cn");
+    for (const i of [0, 2]) expect(fixed.releases[i]).toEqual(unchanged.releases[i]);
+    expect(JSON.stringify(stale)).toBe(before);
+    expect(() => parseGlobalDownloadManifest(stale, "saydian-app-cn")).toThrow();
+    await expect(serviceWith({ public: false, value: stale }).appUpdateConfig("saydian-app-cn")).rejects.toThrow();
+  });
+  it("rejects other iOS destinations and preserves future CN versions", () => {
+    const value = cnManifest();
+    const app = (url: string) => ({ ...value, releases: value.releases.map(r => r.platform === "ios" ?
+      { ...r, status: "available", buildNumber: 1201, destination: { kind: "app_store", url } } : r) });
+    for (const path of ["/cn/app/say-ring/id6816549943", "/cn/app/id6815530368",
+      "/cn/app/id68385417950", "/cn/app/id6816549943?next=id6838541795"]) {
+      expect(() => parseGlobalDownloadManifest(app("https://apps.apple.com" + path), "saydian-app-cn")).toThrow();
+    }
+    expect(parseGlobalDownloadManifest(app("https://apps.apple.com/cn/app/id6838541795"),
+      "saydian-app-cn").releases[1]?.buildNumber).toBe(1201);
+  });
   it("reads only cn_app_update without falling back to other products", async () => {
     vi.stubEnv("APP_REALM", "global");
     const findUnique = vi.fn(async ({ where }: any) =>
@@ -556,7 +587,7 @@ describe("Chinese app isolated updates", () => {
   });
   it("publishes Chinese iOS and HarmonyOS while rejecting cross-product HarmonyOS metadata",()=>{
     const value=cnManifest();
-    const full={...value,releases:value.releases.map(r=>r.platform==='ios'?{...r,status:'available',destination:{kind:'app_store',url:'https://apps.apple.com/cn/app/test/id123456789'}}:r.platform==='harmonyos'?{...r,status:'available',destination:{kind:'direct',url:'/global/down/files/saydian-app-cn-test.hap',fileName:'saydian-app-cn-test.hap',sizeBytes:123,sha256:'a'.repeat(64)}}:r)};
+    const full={...value,releases:value.releases.map(r=>r.platform==='ios'?{...r,status:'available',destination:{kind:'app_store',url:'https://apps.apple.com/cn/app/赛电saydian/id6838541795'}}:r.platform==='harmonyos'?{...r,status:'available',destination:{kind:'direct',url:'/global/down/files/saydian-app-cn-test.hap',fileName:'saydian-app-cn-test.hap',sizeBytes:123,sha256:'a'.repeat(64)}}:r)};
     expect(parseGlobalDownloadManifest(full,'saydian-app-cn').releases.map(r=>r.status)).toEqual(['available','available','available']);
     for(const patch of [{packageId:'cn.saydian.ring.hm'},{destination:{kind:"direct",sizeBytes:123,sha256:"a".repeat(64),url:'/global/down/files/say-ring-test.hap',fileName:'say-ring-test.hap'}}])
       expect(()=>parseGlobalDownloadManifest({...full,releases:full.releases.map(r=>r.platform==='harmonyos'?{...r,...patch}:r)},'saydian-app-cn')).toThrow();

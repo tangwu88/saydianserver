@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **697 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **698 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -214,7 +214,7 @@
 | `POST /api/saydian-app/v2/auth/sms-code` | 发送验证码 | public | {mobile,usage:register/reset_password} | 发送状态；不返回验证码 | 短信供应商 |
 | `POST /api/saydian-app/v2/auth/register-with-sms` | 短信注册 | public | {mobile,code,password,nickname?,consentVersion} | Session | 短信供应商 |
 | `POST /api/saydian-app/v2/auth/reset-password` | 验证码重置密码 | public | 国内{mobile,code,password/newPassword}；国际{challengeId,code,password,product?} | Session；旧会话失效 | 对应部署的验证码供应商 |
-| `POST /api/saydian-app/v2/auth/refresh` | 轮换刷新令牌 | public | {refreshToken}。客户端串行刷新并替换令牌。中国站 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。 | Session，访问令牌有效期 15 分钟 | 核心服务 |
+| `POST /api/saydian-app/v2/auth/refresh` | 轮换刷新令牌 | public | {refreshToken}。客户端串行刷新并替换令牌。中国站赛电国内版和 Say Ring 普通会员新登录的固定期限为 365 天，从原登录时刻起算。存量会话沿用原到期时间。 | Session，访问令牌有效期 15 分钟 | 核心服务 |
 | `POST /api/saydian-app/v2/auth/logout` | 退出当前会话 | member | 无请求体 | {loggedOut:true} | 核心服务 |
 | `GET /api/saydian-app/v2/auth/migration-status` | 查询本人美国迁移核验状态 | member | 仅美国部署、当前会员会话；不接受账号参数 | {completed:false} 或已核验批次、来源/目标账号和域名、verifiedAt | 私有迁移凭证；未完成迁移不得复制手机缓存 |
 | `POST /api/saydian-app/v2/auth/delete-account` | 提交账号注销申请 | member | 无请求体 | 注销任务；并非立即删除全部数据 | 核心服务 |
@@ -375,7 +375,7 @@
 | `GET /api/saydian-app/v2/health/reports/:id/full` | 查看已解锁详细健康报告 | member | path:id；id=报告UUID | AI标识、证据索引、局限及详细内容；非诊断 | 核心服务 |
 | `GET /api/saydian-app/v2/health/reports/:id/export` | 按需导出详细健康报告 | member | path:id；id=已解锁且生成完成的报告UUID | application/pdf文件流；不长期重复保存PDF | 报告字体服务 |
 | `POST /api/saydian-app/v2/health/reports/:id/retry` | 重试失败的报告 | member | path:id；id=报告UUID；国际必须仍同意当前已审health_ai_analysis版本 | 重新排队后的报告；撤回授权/文档未发布/版本过期拒绝入队；生成失败时次数已返还 | AI供应商 |
-| `GET /api/saydian-app/v2/ring/capabilities` | 按App读取戒指新功能开关 | public | query:product?，query:clientRevision?；product=say-ring/saydian-app-cn，省略保持Say Ring；CN需clientRevision=cn-ring-v1 | Say Ring保留{sharing,care,firmware}；CN另含product、clientUpgradeRequired，未升级客户端不开放 | 中国站开关；CN不开放固件；分享/邀请/消息接口同样按query product隔离，身份与健康授权仍沿用原账号 |
+| `GET /api/saydian-app/v2/ring/capabilities` | 按App读取戒指新功能开关 | public | query:product?，query:clientRevision?；product=say-ring/saydian-app-cn，省略保持Say Ring；CN需clientRevision=cn-ring-v1 | Say Ring保留{sharing,care,firmware}；CN另含product、productSharePage（商城标题页是否可用）、clientUpgradeRequired，未升级客户端不开放 | 中国站开关；CN不开放固件；分享/邀请/消息接口同样按query product隔离，身份与健康授权仍沿用原账号 |
 | `POST /api/saydian-app/v2/ring/shares/open` | 匿名读取分享快照 | public | query:product?；{token} | {snapshot,expiresAt,sharerName,projectNames,titleRef} | 7天有效；标题引用来自分享令牌摘要，只用于 H5 标题 |
 | `POST /api/saydian-app/v2/ring/shares/respond` | 访客选择预设回应 | public | query:product?；{token,kind,visitor:UUID} | {ok} | 分享有效期、访客去重；每条新回应创建一条分享者通知 |
 | `POST /api/saydian-app/v2/ring/shares/member-response` | 会员选择署名或匿名回应 | member | query:product?；{token,kind,named} | {ok} | 署名校验双方关爱关系 |

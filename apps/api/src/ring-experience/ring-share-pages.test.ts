@@ -2,7 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import type { Response } from 'express';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CommerceService } from '../commerce/commerce.service';
-import { RingProductShareController } from '../commerce/ring-product-share.controller';
+import { CnProductShareController, RingProductShareController } from '../commerce/ring-product-share.controller';
 import type { PrismaService } from '../common/prisma.service';
 import { RingExperienceService } from './ring-experience.service';
 import { RingWebController } from './ring-web.controller';
@@ -63,5 +63,33 @@ it('opens the same published product from a text or webpage card and names unava
   const malformed=capture();
   await controller.page('missing-id','en',malformed.response);
   expect(malformed.status).toHaveBeenCalledWith(404);
+  expect(shop.publicGet).toHaveBeenCalledTimes(2);
+});
+
+it('previews a CN catalog item without accepting a redirect, inventing a name or contacting another site', async () => {
+  const id = '2ec22b2c-fecd-4138-a885-7b5d8c9a3d22';
+  const shop = { publicGet: vi.fn().mockResolvedValueOnce({ name: 'W8 <watch> & "test"' })
+    .mockRejectedValueOnce(new NotFoundException()) };
+  const controller = new CnProductShareController(shop as unknown as CommerceService);
+  const page = capture();
+  await controller.page(id, page.response);
+  expect(page.status).toHaveBeenCalledWith(200);
+  expect(shop.publicGet).toHaveBeenCalledWith('/storefront/products/' + id);
+  expect(page.body()).toContain('name="apple-itunes-app" content="app-id=6838541795"');
+  expect(page.body()).toContain('<title>W8 &lt;watch&gt; &amp; &quot;test&quot; · 赛电SayDian</title>');
+  expect(page.body()).toContain('property="og:title" content="W8 &lt;watch&gt; &amp; &quot;test&quot; · 赛电SayDian"');
+  expect(page.body()).toContain('property="og:description"');
+  expect(page.body()).toContain('href="/global/saidian-mall/#/pages/product/index?id=' + id + '"');
+  expect(page.body()).not.toContain('Say Ring');
+  for (const bad of [id, id + '?redirect=https://invalid.example']) {
+    const missing = capture();
+    await controller.page(bad, missing.response);
+    expect(missing.status).toHaveBeenCalledWith(404);
+    expect(missing.body()).toContain('商品已下架或不存在 · 赛电SayDian');
+    expect(missing.body()).toContain('href="/global/saidian-mall/"');
+    expect(missing.body()).not.toMatch(/location.replace|invalid.example/);
+  }
+  vi.stubEnv('DEPLOYMENT_SITE', 'us');
+  await expect(controller.page(id, capture().response)).rejects.toThrow(NotFoundException);
   expect(shop.publicGet).toHaveBeenCalledTimes(2);
 });

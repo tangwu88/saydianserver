@@ -14,11 +14,11 @@ function enabled() {
 it("keeps old CN clients closed and leaves Say Ring capabilities compatible", () => {
   enabled();
   expect(ringClientAvailability(undefined, undefined)).toEqual({ sharing:true, care:true, firmware:true });
-  expect(ringClientAvailability(cnRingProduct, undefined)).toMatchObject({product:cnRingProduct,sharing:false,care:false,firmware:false});
-  expect(ringClientAvailability(cnRingProduct, "cn-ring-v1")).toMatchObject({product:cnRingProduct,sharing:true,care:true,firmware:false});
+  expect(ringClientAvailability(cnRingProduct, undefined)).toMatchObject({product:cnRingProduct,sharing:false,care:false,firmware:false,productSharePage:false});
+  expect(ringClientAvailability(cnRingProduct, "cn-ring-v1")).toMatchObject({product:cnRingProduct,sharing:true,care:true,firmware:false,productSharePage:true});
   expect(() => ringClientProduct("another-app")).toThrow("产品标识");
   vi.stubEnv("DEPLOYMENT_SITE", "us");
-  expect(ringClientAvailability(cnRingProduct, "cn-ring-v1")).toMatchObject({sharing:false,care:false,firmware:false});
+  expect(ringClientAvailability(cnRingProduct, "cn-ring-v1")).toMatchObject({sharing:false,care:false,firmware:false,productSharePage:false});
 });
 
 it("does not reuse another product's share token even for the same owner", async () => {
@@ -118,4 +118,58 @@ it("renders separate CN HTML without a Say Ring download or changing user titles
   expect(original).toContain('data-product="say-ring"');
   vi.stubEnv("DEPLOYMENT_SITE","us");
   await expect(render(CnRingWebController)).rejects.toMatchObject({status:404});
+});
+
+it('keeps the crawler title generic and only names a verified inviter in the opened CN page', async () => {
+  let html = '';
+  const response: any = { set: vi.fn().mockReturnThis(), type: vi.fn().mockReturnThis(), send: (body: string) => { html = body; } };
+  await new CnRingWebController({} as RingExperienceService).page('invite','app.saydian.cn','en-US',undefined,response);
+  expect(html).toContain('<meta name="description" content="打开关爱邀请，选择希望与亲友共享的内容。">');
+  expect(html).not.toContain('测试好友');
+  const script = new Script(html.match(/<script nonce="[^"]+">([\s\S]*)<\/script>/)![1]!);
+  const code = 'ABCDEFGHJKLMNPQRSTUV';
+  const nodes = new Map<string, any>();
+  const node = (id: string) => {
+    if (!nodes.has(id)) nodes.set(id, { append: vi.fn(), replaceChildren: vi.fn(), addEventListener: vi.fn() });
+    return nodes.get(id);
+  };
+  const doc = { body: {dataset:{ mode:'invite', product:cnRingProduct }}, documentElement: {}, title:'',
+    getElementById:node, createElement:node, createTextNode:(text:string) => text };
+  const fetch = vi.fn()
+    .mockResolvedValueOnce({ ok:false, status:503 })
+    .mockResolvedValueOnce({ ok:true, json:async()=>({ data:{inviterName:'测试好友',expiresAt:'2099-10-02T08:00:00Z'} }) })
+    .mockResolvedValueOnce({ ok:false, status:404 })
+    .mockResolvedValueOnce({ ok:true, json:async()=>({ data:{inviterName:'测试好友'} }) });
+  const run = async (token: string, userAgent = 'MicroMessenger') => {
+    nodes.clear();
+    script.runInNewContext({ document:doc, location:{hash:'#'+token,hostname:'app.saydian.cn'},
+      navigator:{language:'en',userAgent}, fetch, URL });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await run('bad');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(doc.title).toBe('邀请已失效 · 赛电SayDian');
+  await run(code);
+  expect(doc.title).toBe('暂时无法打开邀请 · 赛电SayDian');
+  expect(node('code').textContent).toBeUndefined();
+  node('button').addEventListener.mock.calls[0][1]();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(fetch.mock.calls[1]![0]).toBe('/global/api/saydian-app/v2/ring/care/invitations/preview?product=saydian-app-cn');
+  expect(doc.title).toBe('测试好友邀请你加入远程关爱 · 赛电SayDian');
+  expect(node('title').textContent).toBe('测试好友邀请你加入远程关爱');
+  expect(node('note').textContent).toContain('有效期至');
+  expect(node('code').textContent.replaceAll(' ','')).toBe(code);
+  expect(node('open').href).toBe('https://app.saydian.cn/global/saydian-cn/ring/invite#' + code);
+  expect(node('open-help').textContent).toContain('微信');
+  await run(code);
+  expect(doc.title).toBe('邀请已失效 · 赛电SayDian');
+  expect(node('open').href).toBeUndefined();
+  expect(node('code').textContent).toBeUndefined();
+  await run(code, 'iPhone MicroMessenger');
+  expect(doc.title).toBe('测试好友邀请你加入远程关爱 · 赛电SayDian');
+  expect(node('day').textContent).toContain('复制邀请码');
+  expect(node('code').textContent.replaceAll(' ','')).toBe(code);
+  expect(node('open').href).toBeUndefined();
+  expect(node('open-help').textContent).toContain('微信中无法复制');
+  expect(node('open-help').hidden).toBe(false);
 });
