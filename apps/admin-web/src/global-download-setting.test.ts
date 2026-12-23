@@ -287,12 +287,30 @@ describe("Chinese app update editor", () => {
   it.each(['app_store','testflight'] as const)("retains independent iOS %s and uploaded HarmonyOS values when saved and reopened", kind=>{
     const editor=createCnDownloadDraft();editor.publishedAt='2026-12-09T00:00:00Z';
     Object.assign(editor.releases.android,{versionName:'1.0.1',buildNumber:1016,markets:[{name:'应用宝',url:'https://sj.qq.com/appdetail/test'}]});
-    Object.assign(editor.releases.ios,{status:'available',versionName:'1.2.0',buildNumber:1200,destinationKind:kind,url:kind==='app_store'?'https://apps.apple.com/cn/app/test/id123456789':'https://testflight.apple.com/join/AbCdEf12'});
+    Object.assign(editor.releases.ios,{status:'available',versionName:'1.2.0',buildNumber:1200,destinationKind:kind,url:kind==='app_store'?'https://apps.apple.com/cn/app/id6838541795':'https://testflight.apple.com/join/AbCdEf12'});
     Object.assign(editor.releases.harmonyos,{status:'available',versionName:'1.3.0',buildNumber:1300,destinationKind:'direct',url:'/global/api/saydian-app/v2/support/app-package/saydian-app-cn-harmonyos-test.hap',fileName:'saydian-app-cn-harmonyos-test.hap',sizeBytes:123,sha256:'a'.repeat(64)});
     const manifest=cnDownloadEditorToManifest(editor), reopened=cnDownloadManifestToEditor(manifest);
     expect(reopened.releases).toEqual(editor.releases);
-    expect(manifest.releases[1]).toMatchObject({platform:'ios',status:'available',packageId:'',destination:{kind}});
+    expect(manifest.releases[1]).toMatchObject({platform:'ios',status:'available',packageId:'cc.saidian.app.cn',destination:{kind}});
     expect(manifest.releases[2]).toMatchObject({platform:'harmonyos',status:'available',packageId:'cc.saidian.app.hm',buildNumber:1300});
+  });
+  it("opens the known old iOS row with the CN listing and blocks sending it back to Say Ring", () => {
+    const draft = createCnDownloadDraft();
+    draft.publishedAt = "2026-12-23T07:00:00Z";
+    Object.assign(draft.releases.android, { versionName: "1.0.1", buildNumber: 1027 });
+    const value = cnDownloadEditorToManifest(draft);
+    const stale = {
+      ...value, releases: value.releases.map(r => r.platform === "ios" ? {
+        ...r, packageId: "", versionName: "1.0.17", buildNumber: 1363, status: "available",
+        destination: { kind: "app_store", url: "https://apps.apple.com/cn/app/say-ring/id6816549943" },
+      } : r),
+    };
+    const editor = cnDownloadManifestToEditor(stale);
+    expect(editor.releases.ios).toMatchObject({ versionName: "1.0.1", buildNumber: 1105,
+      url: "https://apps.apple.com/cn/app/id6838541795" });
+    expect(cnDownloadEditorToManifest(editor).releases[1]?.packageId).toBe("cc.saidian.app.cn");
+    editor.releases.ios.url = "https://apps.apple.com/cn/app/say-ring/id6816549943";
+    expect(() => cnDownloadEditorToManifest(editor)).toThrow(/6838541795/);
   });
   it("preserves explicit pending platform versions and strips unpublished links",()=>{
     const editor=createCnDownloadDraft();editor.publishedAt='2026-12-09T00:00:00Z';

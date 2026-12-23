@@ -1,5 +1,8 @@
 import {
+  cnIosStore,
   downloadPlatforms,
+  readCnDownloadSetting,
+  validateCnIosStore,
   type DownloadManifestContract,
 } from "@saydian/app-contracts/download";
 import {
@@ -123,6 +126,7 @@ function manifestToEditor(
   packageIds: PackageIds,
 ): DownloadManifestEditor {
   const manifest = downloadManifestFromPublicData(input, packageIds);
+  if (packageIds.ios === cnIosStore.packageId) validateCnIosStore(manifest);
   const editor = downloadManifestToEditor({
     ...manifest,
     releases: manifest.releases.map((release) => ({
@@ -225,14 +229,14 @@ export function sayRingDownloadEditorToManifest(
 
 const cnPackageIds = {
   android: "cc.saidian.app",
-  ios: "",
+  ios: cnIosStore.packageId,
   harmonyos: "cc.saidian.app.hm",
 } as const;
 export const createCnDownloadDraft = createGlobalDownloadDraft;
 export function cnDownloadManifestToEditor(input: unknown) {
   if ((input as Record<string, unknown>)?.product !== "saydian-app-cn")
     throw new Error("中文版产品标识不一致");
-  return manifestToEditor(input, cnPackageIds);
+  return manifestToEditor(readCnDownloadSetting(input), cnPackageIds);
 }
 export function cnDownloadEditorToManifest(editor: DownloadManifestEditor) {
   const android = editor.releases.android;
@@ -254,8 +258,10 @@ export function cnDownloadEditorToManifest(editor: DownloadManifestEditor) {
       ),
     },
   };
+  const manifest = editorToManifest(normalized, cnPackageIds);
+  validateCnIosStore(manifest);
   return {
-    ...editorToManifest(normalized, cnPackageIds),
+    ...manifest,
     product: "saydian-app-cn",
   };
 }

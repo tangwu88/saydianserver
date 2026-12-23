@@ -1,4 +1,5 @@
 import { Controller, Get, Headers, NotFoundException, Param, Query, Res } from "@nestjs/common";
+import { cnIosStore } from "@saydian/app-contracts";
 import { randomBytes } from "node:crypto";
 import type { Response } from "express";
 import { RawResponse } from "../common/raw-response.decorator";
@@ -190,7 +191,7 @@ const otherEntry = `
 function html(mode: string, nonce: string, launchOrigin: string, language: 'zh-Hans' | 'en',
   titles: { documentTitle: string; categoryTitle: string } | null, product: RingProduct) {
   const cn = product === cnRingProduct;
-  const brand = cn ? "赛电SayDian" : "Say Ring";
+  const brand = cn ? cnIosStore.name : "Say Ring";
   // Only transform static first-party templates, never user titles, notes or records.
   const branded = (source: string) => cn ? source.replaceAll("Say Ring", brand)
     .replaceAll('<a id="download" href="https://app.saydian.cn/down2">下载 ' + brand + '</a>', '<span id="download" hidden></span>') : source;
@@ -207,7 +208,7 @@ function html(mode: string, nonce: string, launchOrigin: string, language: 'zh-H
 <html lang="${language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<meta name="apple-itunes-app" content="app-id=${cn ? "6838541795" : "6816549943"}">
+<meta name="apple-itunes-app" content="app-id=${cn ? cnIosStore.appleId : "6816549943"}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="${brand}">
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="${escapeShareHtml(previewTitle)}">
 <meta property="og:title" content="${escapeShareHtml(previewTitle)}">

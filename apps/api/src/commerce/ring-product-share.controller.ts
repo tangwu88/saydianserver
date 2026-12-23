@@ -2,6 +2,7 @@ import { Controller, Get, Headers, NotFoundException, Param, Res } from '@nestjs
 import { randomBytes } from 'node:crypto';
 import type { Response } from 'express';
 import { isUuid, safeObject } from '../common/crypto';
+import { cnIosStore } from '@saydian/app-contracts';
 import { RawResponse } from '../common/raw-response.decorator';
 import { escapeShareHtml, shareLanguage } from '../ring-experience/ring-share-presentation';
 import { CommerceService } from './commerce.service';
@@ -26,7 +27,7 @@ export class CnProductShareController {
   @Get(':id')
   async page(@Param('id') id: string, @Res() response: Response) {
     if (process.env.DEPLOYMENT_SITE === 'us') throw new NotFoundException();
-    return renderProduct(this.commerce, id, response, 'zh-Hans', '赛电SayDian');
+    return renderProduct(this.commerce, id, response, 'zh-Hans', cnIosStore.name);
   }
 }
 
@@ -55,6 +56,7 @@ async function renderProduct(commerce: CommerceService, id: string, response: Re
     'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; script-src 'nonce-" + nonce + "'; base-uri 'none'; frame-ancestors 'none'",
   }).type('html').send(`<!doctype html><html lang="${locale}"><head><meta charset="utf-8">
+${brand === cnIosStore.name ? `<meta name="apple-itunes-app" content="app-id=${cnIosStore.appleId}">` : ""}
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <meta property="og:title" content="${title}"><meta property="og:type" content="website"><meta property="og:site_name" content="${brand}">
 ${description ? `<meta name="description" content="${description}"><meta property="og:description" content="${description}">` : ''}

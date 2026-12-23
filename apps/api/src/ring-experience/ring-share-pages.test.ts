@@ -75,6 +75,7 @@ it('previews a CN catalog item without accepting a redirect, inventing a name or
   await controller.page(id, page.response);
   expect(page.status).toHaveBeenCalledWith(200);
   expect(shop.publicGet).toHaveBeenCalledWith('/storefront/products/' + id);
+  expect(page.body()).toContain('name="apple-itunes-app" content="app-id=6838541795"');
   expect(page.body()).toContain('<title>W8 &lt;watch&gt; &amp; &quot;test&quot; · 赛电SayDian</title>');
   expect(page.body()).toContain('property="og:title" content="W8 &lt;watch&gt; &amp; &quot;test&quot; · 赛电SayDian"');
   expect(page.body()).toContain('property="og:description"');
