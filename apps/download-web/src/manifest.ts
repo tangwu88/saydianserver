@@ -1,6 +1,8 @@
 import {
+  cnIosStore,
   parseDownloadManifest,
   type DownloadManifestContract,
+  validateCnIosStore,
 } from "@saydian/app-contracts/download";
 
 export function manifestFromApiData(data: unknown): DownloadManifestContract {
@@ -53,19 +55,22 @@ export function productManifestFromApiData(
   product: "health" | "ring" | "cn",
 ): DownloadManifestContract {
   const candidate = manifestSource(data);
-  const packageId = product === "cn" ? "cc.saidian.app" :
-    product === "health" ? "cn.saydian.app.global" : "cn.saydian.ring";
+  const isCn = product === "cn";
+  const packageId = isCn
+    ? "cc.saidian.app"
+    : product === "health" ? "cn.saydian.app.global" : "cn.saydian.ring";
   if (
     !isRecord(candidate) ||
     candidate.realm !== "global" ||
-    (product === "cn" && candidate.product !== "saydian-app-cn") ||
+    (isCn && candidate.product !== "saydian-app-cn") ||
     !Array.isArray(candidate.releases) ||
     candidate.releases.some(
       (release) =>
         !isRecord(release) ||
-        release.packageId !== (product === "cn" && release.platform === "ios" ? "" :
-          `${packageId}${release.platform === "harmonyos" ? ".hm" : ""}`) ||
-        (product === "cn" && isRecord(release.destination) &&
+        release.packageId !== (isCn && release.platform === "ios"
+          ? cnIosStore.packageId
+          : `${packageId}${release.platform === "harmonyos" ? ".hm" : ""}`) ||
+        (isCn && isRecord(release.destination) &&
           release.destination.kind === "direct" &&
           !String(release.destination.fileName).startsWith("saydian-app-cn-")) ||
         (isRecord(release.destination) &&
@@ -77,7 +82,9 @@ export function productManifestFromApiData(
       `${product === "cn" ? "赛电中文" : product === "health" ? "赛电国际" : "赛电戒指"} 下载信息无效`,
     );
   }
-  return manifestFromApiData(data);
+  const manifest = manifestFromApiData(data);
+  if (isCn) validateCnIosStore(manifest);
+  return manifest;
 }
 
 function manifestSource(data: unknown): unknown {

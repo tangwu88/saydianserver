@@ -88,7 +88,7 @@ const cn = {
   product: "saydian-app-cn",
   releases: health.releases.map(release => ({
     ...release,
-    packageId: release.platform === "ios" ? "" :
+    packageId: release.platform === "ios" ? "cc.saidian.app.cn" :
       `cc.saidian.app${release.platform === "harmonyos" ? ".hm" : ""}`,
     ...(release.destination ? { destination: { ...release.destination,
       fileName: "saydian-app-cn-test.apk",
@@ -235,20 +235,79 @@ describe("isolated download pages", () => {
     expect(p.cards.get("ios")!.fields.get('[data-field="action"]')!.href).toBe("");
     expect(p.cards.get("harmonyos")!.fields.get('[data-field="action"]')!.href).toBe("");
   });
-  it("renders configured Chinese iOS and HarmonyOS downloads alongside existing Android",async()=>{
-    const p=page('/global/down');
-    const value={...cn,releases:cn.releases.map(r=>r.platform==='ios'?{...r,status:'available',pendingReason:undefined,destination:{kind:'app_store',url:'https://apps.apple.com/cn/app/test/id123456789'}}:r.platform==='harmonyos'?{...r,status:'available',destination:{kind:'direct',url:'/global/down/files/saydian-app-cn-test.hap',fileName:'saydian-app-cn-test.hap',sizeBytes:123,sha256:'a'.repeat(64)}}:r)};
-    vi.stubGlobal('fetch',vi.fn(async()=>response(value)));await import('./main');
-    await vi.waitFor(()=>expect(p.cards.get('ios')!.fields.get('[data-field="action"]')!.href).toBe('https://apps.apple.com/cn/app/test/id123456789'));
-    expect(p.cards.get('harmonyos')!.fields.get('[data-field="action"]')!.href).toBe('/global/down/files/saydian-app-cn-test.hap');
-  });
+  it.each(["market", "direct"] as const)(
+    "renders all three domestic links with a HarmonyOS %s destination",
+    async (harmonyKind) => {
+      const p = page("/global/down");
+      const appStore = {
+        kind: "app_store",
+        url: "https://apps.apple.com/cn/app/id6838541795",
+      };
+      const harmony = harmonyKind === "market"
+        ? { kind: "market", url: "https://appgallery.huawei.com/app/C118859489" }
+        : {
+            kind: "direct",
+            url: "/global/down/files/saydian-app-cn-test.hap",
+            fileName: "saydian-app-cn-test.hap",
+            sizeBytes: 123,
+            sha256: "a".repeat(64),
+          };
+      const value = {
+        ...cn,
+        releases: cn.releases.map((release) => {
+          if (release.platform === "ios") {
+            return {
+              ...release,
+              status: "available",
+              pendingReason: undefined,
+              destination: appStore,
+            };
+          }
+          if (release.platform === "harmonyos") {
+            return { ...release, status: "available", destination: harmony };
+          }
+          return release;
+        }),
+      };
+      vi.stubGlobal("fetch", vi.fn(async () => response(value)));
+      await import("./main");
+      await vi.waitFor(() =>
+        expect(p.nodes.get("#manifest-status")!.textContent).toContain("发布于"),
+      );
+      for (const [platform, url] of [
+        ["ios", appStore.url],
+        [
+          "android",
+          "/global/api/saydian-app/v2/support/app-package/saydian-app-cn-test.apk",
+        ],
+        ["harmonyos", harmony.url],
+      ] as const) {
+        const action = p.cards.get(platform)!.fields.get('[data-field="action"]')!;
+        expect(action.href).toBe(url);
+        expect(action.attributes.has("aria-disabled")).toBe(false);
+      }
+    },
+  );
 
-  it.each(["missing", "legacy", "health", "wrong-package", "missing-product", "foreign-file"])("never substitutes another app for %s Chinese metadata", async failure => {
+  it.each([
+    "missing", "legacy", "health", "wrong-package", "missing-product", "foreign-file",
+    "wrong-ios-package", "empty-ios-package", "foreign-app-store",
+  ])("never substitutes another app for %s Chinese metadata", async failure => {
     const p = page("/down/cn");
     let candidate: any = structuredClone(cn);
     if (failure === "legacy") candidate = legacy;
     if (failure === "health") candidate = health;
     if (failure === "wrong-package") candidate.releases[0].packageId = "cn.saydian.ring";
+    if (failure === "wrong-ios-package") candidate.releases[1].packageId = "cc.saidian.app";
+    if (failure === "empty-ios-package") candidate.releases[1].packageId = "";
+    if (failure === "foreign-app-store") {
+      candidate.releases[1] = {
+        ...candidate.releases[1],
+        status: "available",
+        pendingReason: undefined,
+        destination: { kind: "app_store", url: "https://apps.apple.com/cn/app/id6816549943" },
+      };
+    }
     if (failure === "missing-product") delete candidate.product;
     if (failure === "foreign-file") candidate.releases[0].destination = health.releases[0]!.destination;
     const fetch = vi.fn(async () => response(candidate, failure !== "missing"));
