@@ -258,15 +258,23 @@ describe("isolated download pages", () => {
           if (release.platform === "ios") {
             return {
               ...release,
+              versionName: "1.0.2",
+              buildNumber: 1135,
               status: "available",
               pendingReason: undefined,
               destination: appStore,
             };
           }
           if (release.platform === "harmonyos") {
-            return { ...release, status: "available", destination: harmony };
+            return {
+              ...release,
+              versionName: "1.0.1",
+              buildNumber: 1061,
+              status: "available",
+              destination: harmony,
+            };
           }
-          return release;
+          return { ...release, versionName: "1.0.1", buildNumber: 1127 };
         }),
       };
       vi.stubGlobal("fetch", vi.fn(async () => response(value)));
@@ -274,6 +282,14 @@ describe("isolated download pages", () => {
       await vi.waitFor(() =>
         expect(p.nodes.get("#manifest-status")!.textContent).toContain("发布于"),
       );
+      for (const [platform, version] of [
+        ["ios", "1.0.2"],
+        ["android", "1.0.1（1127）"],
+        ["harmonyos", "1.0.1（1061）"],
+      ] as const) {
+        expect(p.cards.get(platform)!.fields.get('[data-field="version"]')!.textContent)
+          .toBe(version);
+      }
       for (const [platform, url] of [
         ["ios", appStore.url],
         [

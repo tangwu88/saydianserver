@@ -89,8 +89,14 @@ function renderRelease(release: DownloadReleaseContract): void {
   const card = requiredElement<HTMLElement>(
     `[data-platform="${release.platform}"]`,
   );
+  const isCnAppStoreRelease =
+    product === "cn" &&
+    release.platform === "ios" &&
+    release.destination?.kind === "app_store";
   requiredChild<HTMLElement>(card, '[data-field="version"]').textContent =
-    `${release.versionName}（${release.buildNumber}）`;
+    isCnAppStoreRelease
+      ? release.versionName
+      : `${release.versionName}（${release.buildNumber}）`;
   const badge = requiredChild<HTMLElement>(card, ".status-badge");
   const action = requiredChild<HTMLAnchorElement>(
     card,
