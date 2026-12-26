@@ -56,6 +56,7 @@ export async function consumeSupportEvents<T>(
 }
 
 export type Conversation = {
+  product?: string;
   id: string;
   state: string;
   locale: string;

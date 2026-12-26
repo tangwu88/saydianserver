@@ -51303,6 +51303,12 @@
           "name": "accept-language",
           "type": "string",
           "optional": true
+        },
+        {
+          "in": "query",
+          "name": "product",
+          "type": "string",
+          "optional": true
         }
       ],
       "envelope": "v2",
@@ -51415,6 +51421,12 @@
         {
           "in": "header",
           "name": "accept-language",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "in": "query",
+          "name": "product",
           "type": "string",
           "optional": true
         }

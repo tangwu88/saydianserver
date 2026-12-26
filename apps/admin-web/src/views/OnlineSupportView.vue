@@ -472,7 +472,7 @@ onBeforeUnmount(() => {
   <main class="support-workspace">
     <header class="page-head">
       <div>
-        <h1>Say Ring 在线客服</h1>
+        <h1>在线客服</h1>
         <p>接待 App 用户与访客，查看会话并及时回复。</p>
       </div>
       <el-button v-if="canConfigure" @click="showSettings"
@@ -502,7 +502,7 @@ onBeforeUnmount(() => {
           @click="open(row.id)"
         >
           <span
-            >{{ row.guest ? "访客" : "会员" }} · {{ row.id.slice(0, 8) }}</span
+            >{{ row.product === "saydian-app-cn" ? "赛电" : "Say Ring" }} · {{ row.guest ? "访客" : "会员" }} · {{ row.id.slice(0, 8) }}</span
           ><el-tag v-if="row.unread" size="small" type="danger">未读</el-tag
           ><small
             >{{ formatTime(row.updatedAt) }} ·
@@ -517,7 +517,7 @@ onBeforeUnmount(() => {
           <header class="thread-head">
             <div>
               <strong
-                >{{ current.guest ? "访客" : "会员" }} ·
+                >{{ current.product === "saydian-app-cn" ? "赛电" : "Say Ring" }} · {{ current.guest ? "访客" : "会员" }} ·
                 {{ current.id.slice(0, 8) }}</strong
               >
               <el-tag size="small" effect="plain">{{
@@ -683,7 +683,7 @@ onBeforeUnmount(() => {
     </el-dialog>
     <el-dialog
       v-model="settingsOpen"
-      title="Say Ring 客服与常见问题"
+      title="客服与常见问题"
       width="min(600px,95vw)"
     >
       <el-alert v-if="error" :title="error" type="error" :closable="false" />

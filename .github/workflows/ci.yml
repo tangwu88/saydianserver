@@ -147,7 +147,7 @@ jobs:
           done
           export DATABASE_URL="postgresql://sayring_qa:local-support-fixture-password@127.0.0.1:${support_port}/say_ring_support_test?schema=public"
           pnpm db:deploy
-          RUN_SAY_RING_SUPPORT_DATABASE_TESTS=1 pnpm --filter @saydian/app-api exec vitest run src/support/online-support.database.test.ts -t 'greets a first inquiry' --maxWorkers=1 --testTimeout=20000
+          RUN_SAY_RING_SUPPORT_DATABASE_TESTS=1 pnpm --filter @saydian/app-api exec vitest run src/support/online-support.database.test.ts -t 'greets a first inquiry|isolates CN customer history' --maxWorkers=1 --testTimeout=20000
       - name: API smoke test
         run: |
           node apps/api/dist/main.js > api-smoke.log 2>&1 &

@@ -9,6 +9,12 @@ import { isUuid, safeObject } from "../common/crypto";
 import { PrismaService } from "../common/prisma.service";
 
 export const supportProduct = "say-ring";
+export type SupportProduct = typeof supportProduct | "saydian-app-cn";
+export function requestSupportProduct(value: unknown): SupportProduct {
+  if (value === undefined || value === supportProduct) return supportProduct;
+  if (value === "saydian-app-cn") return value;
+  throw new BadRequestException("未知客服产品");
+}
 const settingKey = "say_ring_online_support";
 type Locale = "zh-Hans" | "en";
 export function supportLocale(value: unknown): Locale {
@@ -166,10 +172,14 @@ export class SupportContent {
     return parseSupportConfig({ enabled: false, whatsappEnabled: false });
   }
 
-  async publicConfig(locale: unknown) {
+  async publicConfig(
+    locale: unknown,
+    product: SupportProduct = supportProduct,
+  ) {
     const config = await this.config();
     return {
-      product: supportProduct,
+      product,
+      ...(product === "saydian-app-cn" ? { mode: "human" } : {}),
       enabled: config.enabled,
       whatsapp:
         config.enabled &&

@@ -24,10 +24,13 @@ import {
   supportFirstReply,
   supportLocale,
   supportProduct,
+  type SupportProduct,
 } from "./support-content";
 
 export type SupportActor =
-  { userId: string } | { guestId: string } | { staffId: string };
+  | { userId: string; product?: SupportProduct }
+  | { guestId: string; product?: SupportProduct }
+  | { staffId: string };
 type Tx = Prisma.TransactionClient;
 const messageFields = {
   id: true,
@@ -74,10 +77,15 @@ const guestTtl = 30 * 86_400_000;
 const tooMany = (message: string) =>
   new HttpException(message, HttpStatus.TOO_MANY_REQUESTS);
 
+function guestTokenHash(product: SupportProduct, token: string) {
+  return sha256(product === supportProduct ? token : product + ":" + token);
+}
+
 function ownerWhere(actor: SupportActor): Prisma.SupportConversationWhereInput {
-  if ("staffId" in actor) return { product: supportProduct };
+  if ("staffId" in actor)
+    return { product: { in: [supportProduct, "saydian-app-cn"] } };
   return {
-    product: supportProduct,
+    product: actor.product ?? supportProduct,
     ...("userId" in actor
       ? { userId: actor.userId, user: { status: "ACTIVE" } }
       : { guestId: actor.guestId, guest: { expiresAt: { gt: new Date() } } }),
@@ -95,7 +103,11 @@ function publicConversation(row: Conversation, staff: boolean) {
       ? row.lastCustomerSeq > row.staffReadSeq
       : row.lastReplySeq > row.customerReadSeq,
     ...(staff
-      ? { guest: !row.userId, assignedAdminId: row.assignedAdminId }
+      ? {
+          product: row.product,
+          guest: !row.userId,
+          assignedAdminId: row.assignedAdminId,
+        }
       : {}),
   };
 }
@@ -167,32 +179,32 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
       throw new ServiceUnavailableException("在线客服暂未开放");
   }
 
-  async guest(token: string): Promise<{ guestId: string }> {
+  async guest(token: string, product: SupportProduct = supportProduct) {
     if (!/^srguest\.[A-Za-z0-9_-]{32,120}$/.test(token))
       throw new UnauthorizedException("访客会话已失效");
     const row = await this.prisma.supportGuest.findUnique({
-      where: { tokenHash: sha256(token) },
+      where: { tokenHash: guestTokenHash(product, token) },
       select: { id: true, expiresAt: true },
     });
     if (!row || row.expiresAt <= new Date())
       throw new UnauthorizedException("访客会话已失效");
-    return { guestId: row.id };
+    return { guestId: row.id, product };
   }
 
-  async newGuest(locale: unknown) {
+  async newGuest(locale: unknown, product: SupportProduct = supportProduct) {
     await this.enabled();
     const token = supportGuestPrefix + randomToken();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + guestTtl);
     const result = await this.prisma.supportGuest.create({
       data: {
-        tokenHash: sha256(token),
+        tokenHash: guestTokenHash(product, token),
         expiresAt,
         conversations: {
           create: {
-            product: supportProduct,
+            product,
             locale: supportLocale(locale),
-            state: "ai",
+            state: product === supportProduct ? "ai" : "waiting",
           },
         },
       },
@@ -209,10 +221,14 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
     tx: Tx,
     actor: SupportActor,
     id: string,
-    claimRetryOwner?: { userId: string },
+    claimRetryOwner?: { userId: string; product?: SupportProduct },
   ): Promise<Conversation> {
     if (!isUuid(id)) throw new NotFoundException("会话不存在");
-    await tx.$queryRaw`SELECT id FROM "SupportConversation" WHERE id = ${id}::uuid AND product = ${supportProduct} FOR UPDATE`;
+    const products =
+      "staffId" in actor
+        ? [supportProduct, "saydian-app-cn"]
+        : [actor.product ?? supportProduct];
+    await tx.$queryRaw`SELECT id FROM "SupportConversation" WHERE id = ${id}::uuid AND product IN (${Prisma.join(products)}) FOR UPDATE`;
     const row = await tx.supportConversation.findFirst({
       where: {
         id,
@@ -268,7 +284,12 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
       if (count >= 10) throw tooMany("今天已打开多次会话，请稍后再试");
       return publicConversation(
         await tx.supportConversation.create({
-          data: { product: supportProduct, ...actor, locale },
+          data: {
+            ...actor,
+            product: actor.product ?? supportProduct,
+            locale,
+            state: actor.product === "saydian-app-cn" ? "waiting" : "ai",
+          },
           select: conversationFields,
         }),
         false,
@@ -290,7 +311,17 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
                 ? { state: "closed", lastSeq: { gt: 0 } }
                 : filter === "ai"
                   ? { state: "ai", lastCustomerSeq: { gt: 0 } }
-                  : { state: "waiting" }),
+                  : {
+                      state: "waiting",
+                      AND: [
+                        {
+                          OR: [
+                            { product: supportProduct },
+                            { lastCustomerSeq: { gt: 0 } },
+                          ],
+                        },
+                      ],
+                    }),
           }
         : { lastSeq: { gt: 0 } }),
     };
@@ -395,11 +426,15 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async claim(actor: { userId: string }, id: string, guestToken: unknown) {
+  async claim(
+    actor: { userId: string; product?: SupportProduct },
+    id: string,
+    guestToken: unknown,
+  ) {
     await this.enabled();
     if (typeof guestToken !== "string")
       throw new UnauthorizedException("访客会话已失效");
-    const guest = await this.guest(guestToken);
+    const guest = await this.guest(guestToken, actor.product);
     return this.prisma.$transaction(async (tx) => {
       const current = await this.locked(tx, guest, id, actor);
       // 关联已入库但手机未收到确认时，仅给已经拥有此会话的会员补发回执。
@@ -426,6 +461,7 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
   async guestDiagnostic(actor: SupportActor, id: string, input: unknown) {
     await this.enabled();
     if (!("guestId" in actor)) throw new ForbiddenException();
+    if (actor.product === "saydian-app-cn") throw new ForbiddenException();
     const report = parseSyncDiagnostic(input);
     if (report.schemaVersion !== 2)
       throw new BadRequestException("诊断版本无效");
@@ -447,7 +483,7 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
     if (!isUuid(id)) throw new NotFoundException("会话不存在");
     const row = await this.prisma.supportConversation.findFirst({
       where: { id, ...ownerWhere(actor) },
-      select: { userId: true, guestDiagnostic: true },
+      select: { userId: true, product: true, guestDiagnostic: true },
     });
     if (!row) throw new NotFoundException("会话不存在");
     await this.prisma.auditLog.create({
@@ -460,6 +496,8 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
         requestId,
       },
     });
+    if (row.product === "saydian-app-cn")
+      return { reports: [], maximumReports: 0 };
     if (row.userId) {
       const result = await memberSyncDiagnostics(this.prisma, row.userId);
       if (!row.guestDiagnostic) return result;
@@ -551,7 +589,7 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
       const waiting = !staff && row.state === "ai" && !askAi;
       const seq = row.lastSeq + 1;
       const firstReply =
-        !staff && row.lastCustomerSeq === 0
+        !staff && row.product === supportProduct && row.lastCustomerSeq === 0
           ? supportFirstReply(await this.config.config(), row)
           : null;
       const message = await tx.supportMessage.create({
@@ -712,6 +750,7 @@ export class SupportConversations implements OnModuleInit, OnModuleDestroy {
         payload: {
           userId: row.userId,
           notificationId: notification.id,
+          product: row.product,
           deepLink,
         },
       },

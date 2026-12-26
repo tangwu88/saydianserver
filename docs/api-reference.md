@@ -420,10 +420,10 @@
 | `POST /api/saydian-app/v2/sayheath/family/:id/:action` | Accept, change, end or read a product-specific share | member | header:authorization，path:id，path:action；无请求体 | 对象 | 核心服务 |
 | `POST /api/saydian-app/v2/sayheath/sign-out` | Revoke the isolated session | member | header:authorization；无请求体 | 对象 | 核心服务 |
 | `POST /api/saydian-app/v2/sayheath/delete-account` | Request deletion of the shared user account after explicit confirmation | member | header:authorization；无请求体 | 对象 | 核心服务 |
-| `GET /api/saydian-app/v2/support/online-config` | Say Ring 客服能力 | public | header:accept-language?；Accept-Language；无鉴权 | {product,enabled,whatsapp}；WhatsApp 仅英文且后台开启时可见 | 核心服务 |
+| `GET /api/saydian-app/v2/support/online-config` | Say Ring 客服能力 | public | header:accept-language?，query:product?；Accept-Language；无鉴权 | {product,enabled,whatsapp}；WhatsApp 仅英文且后台开启时可见 | 核心服务 |
 | `GET /api/saydian-app/v2/support/faq` | 已发布客服 FAQ | public | header:accept-language?，query:q?，query:offset?，query:language?；language、q 和 offset 可选；首批按所选语言，英文无内容时回退原文；后续使用响应的 locale | {items,locale,nextOffset}；只查绑定分类中当前已发布的 Say Ring 或通用文章 | 核心服务 |
 | `GET /api/saydian-app/v2/support/faq/:id` | 客服参考文章 | public | path:id；id=文章 UUID | 已发布且在客服分类或指南范围内的文章；其他 404 | 核心服务 |
-| `POST /api/saydian-app/v2/support/guest` | 创建访客客服会话 | public | header:accept-language?；无需账号；Accept-Language；有频率限制 | {token,expiresAt,conversation}；令牌只允许访问对应的访客会话 | 核心服务 |
+| `POST /api/saydian-app/v2/support/guest` | 创建访客客服会话 | public | header:accept-language?，query:product?；无需账号；Accept-Language；有频率限制 | {token,expiresAt,conversation}；令牌只允许访问对应的访客会话 | 核心服务 |
 | `POST /api/saydian-app/v2/support/conversations` | 打开客服会话 | member-or-support-guest | header:accept-language?；会员或访客令牌；Accept-Language | 有未结束会话时复用，同一所有者重复打开不会新增 | 核心服务 |
 | `GET /api/saydian-app/v2/support/conversations` | 客服历史会话 | member-or-support-guest | query:before?；会员或访客令牌；before=会话 UUID | {items,next}；仅本人已发送过消息的会话 | 核心服务 |
 | `GET /api/saydian-app/v2/support/conversations/:id` | 客服会话与补读消息 | member-or-support-guest | path:id，query:after?，query:before?；after=已收序号，或 before=第一条旧消息序号；省略读取最近一页 | {conversation,messages,older}；私有、按序号递增 | 核心服务 |

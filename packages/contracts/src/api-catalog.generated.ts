@@ -51306,6 +51306,12 @@ export const apiCatalog: ApiCatalog = {
           "name": "accept-language",
           "type": "string",
           "optional": true
+        },
+        {
+          "in": "query",
+          "name": "product",
+          "type": "string",
+          "optional": true
         }
       ],
       "envelope": "v2",
@@ -51418,6 +51424,12 @@ export const apiCatalog: ApiCatalog = {
         {
           "in": "header",
           "name": "accept-language",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "in": "query",
+          "name": "product",
           "type": "string",
           "optional": true
         }

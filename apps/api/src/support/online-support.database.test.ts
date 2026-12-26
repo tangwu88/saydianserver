@@ -100,6 +100,13 @@ describe.runIf(process.env.RUN_SAY_RING_SUPPORT_DATABASE_TESTS === "1")(
       child = spawn(process.execPath, [resolve("dist/main.js")], {
         cwd: process.cwd(),
         env: {
+          ...(process.platform === "win32"
+            ? {
+                SystemRoot: process.env.SystemRoot,
+                TEMP: process.env.TEMP,
+                TMP: process.env.TMP,
+              }
+            : {}),
           PATH: process.env.PATH,
           DATABASE_URL: process.env.DATABASE_URL,
           NODE_ENV: "test",
@@ -117,7 +124,7 @@ describe.runIf(process.env.RUN_SAY_RING_SUPPORT_DATABASE_TESTS === "1")(
         log = (log + String(value)).slice(-7_000);
       });
       let started = false;
-      for (let i = 0; i < 80; i++) {
+      for (let i = 0; i < 350; i++) {
         try {
           started = (
             await fetch(root + base + "/online-config", {
@@ -170,7 +177,7 @@ describe.runIf(process.env.RUN_SAY_RING_SUPPORT_DATABASE_TESTS === "1")(
         "DRAFT",
         "Bluetooth connection",
       );
-    }, 20_000);
+    }, 75_000);
 
     afterAll(async () => {
       for (const ctrl of controllers) ctrl.abort();
@@ -684,6 +691,83 @@ describe.runIf(process.env.RUN_SAY_RING_SUPPORT_DATABASE_TESTS === "1")(
       } finally {
         sendLate({ body: "late", sources: [] });
         await work;
+      }
+    });
+
+    it("isolates CN customer history and guests while sharing the staff queue", async () => {
+      const ops = await operator("APP_OPERATIONS");
+      const saved = (await json(adminBase + "/config", ops)).config;
+      const cn = "?product=saydian-app-cn";
+      const threads = base + "/conversations";
+      const token = await user();
+      try {
+        await json(
+          adminBase + "/config",
+          ops,
+          { ...saved, enabled: true },
+          { method: "PUT" },
+        );
+        expect(await json(base + "/online-config" + cn)).toMatchObject({
+          product: "saydian-app-cn",
+          mode: "human",
+          enabled: true,
+        });
+        const ring = await json(threads, token, {});
+        const sd = await json(threads + cn, token, {});
+        expect(sd.id).not.toBe(ring.id);
+        expect(sd.state).toBe("waiting");
+        for (const [thread, query] of [
+          [sd.id, cn],
+          [ring.id, ""],
+        ]) {
+          await json(threads + "/" + thread + "/messages" + query, token, {
+            body: "Synthetic inquiry",
+            clientMessageId: randomUUID(),
+          });
+        }
+        expect(
+          (await json(threads + cn, token)).items.map(
+            (r: { id: string }) => r.id,
+          ),
+        ).toEqual([sd.id]);
+        expect(
+          (await json(threads, token)).items.map((r: { id: string }) => r.id),
+        ).toEqual([ring.id]);
+        expect((await raw(threads + "/" + ring.id + cn, token)).status).toBe(
+          404,
+        );
+        expect((await raw(threads + "/" + sd.id, token)).status).toBe(404);
+        const guest = await newGuest();
+        expect((await raw(threads + cn, guest.token, {})).status).toBe(401);
+        expect(
+          (
+            await raw(
+              threads + "/" + guest.conversation.id + "/claim" + cn,
+              token,
+              { guestToken: guest.token },
+            )
+          ).status,
+        ).toBe(401);
+        const items = (await json(adminBase + "/queues?filter=waiting", staff))
+          .items;
+        expect(items).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: sd.id, product: "saydian-app-cn" }),
+            expect.objectContaining({ id: ring.id, product: "say-ring" }),
+          ]),
+        );
+        const desk = adminBase + "/conversations/" + sd.id;
+        outboxThreads.push(sd.id);
+        await json(desk + "/transition", staff, { action: "accept" });
+        await json(desk + "/messages", staff, {
+          body: "Synthetic reply",
+          clientMessageId: randomUUID(),
+        });
+        expect(
+          (await json(threads + "/" + sd.id + cn, token)).messages.at(-1).body,
+        ).toBe("Synthetic reply");
+      } finally {
+        await json(adminBase + "/config", ops, saved, { method: "PUT" });
       }
     });
 

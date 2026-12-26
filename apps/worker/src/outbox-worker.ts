@@ -201,7 +201,7 @@ export class OutboxWorker {
     const userId = String(payload.userId ?? "");
     if (!userId) throw new Error("Outbox event has no target user");
     const ringShare = event.aggregateType === "ring_share";
-    const ringEvent = ringShare || event.aggregateType === "ring_care";
+    const ringEvent = ringShare || event.aggregateType === "ring_care" || event.aggregateType === "support_conversation";
     const ringProduct = payload.product ?? "say-ring";
     if (ringEvent && ringProduct !== "say-ring" && ringProduct !== "saydian-app-cn") {
       throw new Error("Unknown ring notification product");

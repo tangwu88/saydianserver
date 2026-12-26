@@ -25,7 +25,7 @@ import { safeObject } from "../common/crypto";
 import { RawResponse } from "../common/raw-response.decorator";
 import type { RequestWithContext } from "../common/request-context";
 import { UserAuthGuard } from "../common/user-auth.guard";
-import { SupportContent } from "./support-content";
+import { requestSupportProduct, SupportContent } from "./support-content";
 import {
   normalizeSupportImage,
   supportAttachmentLimit,
@@ -51,11 +51,12 @@ export class SupportAccessGuard implements CanActivate {
     const token =
       /^Bearer (.+)$/i.exec(request.header("authorization") ?? "")?.[1] ?? "";
     if (!token) throw new UnauthorizedException("请打开客服会话");
+    const product = requestSupportProduct(request.query.product);
     const check = async () => {
       if (token.startsWith(supportGuestPrefix))
-        return this.conversations.guest(token);
+        return this.conversations.guest(token, product);
       await this.auth.canActivate(context);
-      return { userId: request.authUser!.id };
+      return { userId: request.authUser!.id, product };
     };
     request.supportActor = await check();
     request.supportReauthorize = check;
@@ -89,8 +90,11 @@ export class OnlineSupportController {
 
   @Get("online-config")
   @Header("Cache-Control", "private, no-store")
-  config(@Headers("accept-language") locale?: string) {
-    return this.content.publicConfig(locale);
+  config(
+    @Headers("accept-language") locale?: string,
+    @Query("product") product?: string,
+  ) {
+    return this.content.publicConfig(locale, requestSupportProduct(product));
   }
 
   @Get("faq")
@@ -113,8 +117,11 @@ export class OnlineSupportController {
   @Post("guest")
   @Header("Cache-Control", "private, no-store")
   @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
-  guest(@Headers("accept-language") locale?: string) {
-    return this.chat.newGuest(locale);
+  guest(
+    @Headers("accept-language") locale?: string,
+    @Query("product") product?: string,
+  ) {
+    return this.chat.newGuest(locale, requestSupportProduct(product));
   }
 
   @Post("conversations")
@@ -261,7 +268,10 @@ export class OnlineSupportController {
     @Body() input: unknown,
   ) {
     return this.chat.claim(
-      { userId: request.authUser!.id },
+      {
+        userId: request.authUser!.id,
+        product: requestSupportProduct(request.query.product),
+      },
       id,
       safeObject(input).guestToken,
     );
