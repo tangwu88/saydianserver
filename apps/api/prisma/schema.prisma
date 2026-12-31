@@ -1750,6 +1750,7 @@ model CommerceSku {
   product          CommerceProduct     @relation(fields: [productId], references: [id], onDelete: Cascade)
   orderItems       CommerceOrderItem[]
   cartItems        CommerceCartItem[]
+  campaignOffers   CommerceCampaignSku[]
   partnerPrices    PartnerSkuPrice[]
 
   @@index([productId, enabled])
@@ -1847,7 +1848,39 @@ model CommerceOrder {
   @@index([referralEmployeeId, paidAt])
 }
 
+model CommerceCampaign {
+  id        String   @id @default(uuid()) @db.Uuid
+  type      String   @default("LIMITED_SALE")
+  name      String
+  startsAt  DateTime
+  endsAt    DateTime
+  enabled   Boolean  @default(true)
+  offers    CommerceCampaignSku[]
+  createdAt DateTime @default(now())
+
+  @@index([enabled, startsAt, endsAt])
+}
+
+model CommerceCampaignSku {
+  id             String @id @default(uuid()) @db.Uuid
+  campaignId     String @db.Uuid
+  skuId          String @db.Uuid
+  priceCents     Int
+  quota          Int
+  used           Int @default(0)
+  minimum        Int
+  maximum        Int
+  campaign       CommerceCampaign @relation(fields: [campaignId], references: [id])
+  sku            CommerceSku @relation(fields: [skuId], references: [id])
+  orderItems     CommerceOrderItem[]
+
+  @@unique([campaignId, skuId])
+  @@index([skuId])
+}
+
 model CommerceOrderItem {
+  campaignOfferId String? @db.Uuid
+  campaignOffer   CommerceCampaignSku? @relation(fields: [campaignOfferId], references: [id])
   giftDiscountCentsSnapshot   Int                     @default(0)
   id                          String                  @id @default(uuid()) @db.Uuid
   orderId                     String                  @db.Uuid

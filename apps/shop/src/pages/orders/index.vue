@@ -208,3 +208,5 @@ function label(v: string) {
 </style>
 
 <style scoped>.order-source{display:flex;gap:8px;margin:12px 0}.order-source button{font-size:13px;min-height:40px;width:auto;margin:0;padding:8px 14px;background:white;border:1px solid var(--line);color:var(--ink)}.order-source button.active{color:var(--green);border-color:var(--green)}.gift-label{color:var(--green);display:block;margin-top:8px}</style>
+
+<style scoped>.orders .order{padding:18px;border:1px solid var(--line);border-radius:16px}.order .status{color:var(--green);background:var(--mint);border-radius:999px;padding:4px 10px}.order-item{align-items:center;gap:14px}.order-item image{border-radius:10px}.order-item b{line-height:1.5}.order-no{font-variant-numeric:tabular-nums;color:var(--muted)}</style>

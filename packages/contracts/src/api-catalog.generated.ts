@@ -10786,6 +10786,180 @@ export const apiCatalog: ApiCatalog = {
       }
     },
     {
+      "key": "CommerceCampaignController.list",
+      "method": "GET",
+      "path": "/api/saydian-app/admin/v1/commerce-campaigns",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN",
+        "COMMERCE_OPERATIONS"
+      ],
+      "parameters": [],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+      "summary": "查询商城活动及规格额度",
+      "request": "无",
+      "response": "活动列表，含商品规格、活动价、库存和已占用量",
+      "dependency": "商城主库",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CommerceCampaignController.search",
+      "method": "GET",
+      "path": "/api/saydian-app/admin/v1/commerce-campaigns/skus",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN",
+        "COMMERCE_OPERATIONS"
+      ],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "q",
+          "type": "unknown",
+          "optional": true
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+      "summary": "搜索活动可选规格",
+      "request": "q：商品名或规格编码",
+      "response": "在售规格及售价、库存，最多50条",
+      "dependency": "商城主库",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CommerceCampaignController.create",
+      "method": "POST",
+      "path": "/api/saydian-app/admin/v1/commerce-campaigns",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN",
+        "COMMERCE_OPERATIONS"
+      ],
+      "parameters": [
+        {
+          "in": "body",
+          "name": "*",
+          "type": "Form",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+      "summary": "创建限时限量购",
+      "request": "name、startsAt、endsAt、offers；每项含skuId、priceCents、quota、minimum、maximum",
+      "response": "新活动及编号；重叠时段会被拒绝",
+      "dependency": "商城主库",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CommerceCampaignController.edit",
+      "method": "PATCH",
+      "path": "/api/saydian-app/admin/v1/commerce-campaigns/:id",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN",
+        "COMMERCE_OPERATIONS"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        },
+        {
+          "in": "body",
+          "name": "*",
+          "type": "Form",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+      "summary": "修改待开始活动",
+      "request": "id及完整活动配置，同创建",
+      "response": "活动编号；活动开始后拒绝修改",
+      "dependency": "商城主库",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
+      "key": "CommerceCampaignController.stop",
+      "method": "POST",
+      "path": "/api/saydian-app/admin/v1/commerce-campaigns/:id/stop",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN",
+        "COMMERCE_OPERATIONS"
+      ],
+      "parameters": [
+        {
+          "in": "path",
+          "name": "id",
+          "type": "string",
+          "optional": false
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+      "summary": "停止商城活动",
+      "request": "id",
+      "response": "活动编号；新订单恢复常规售价",
+      "dependency": "商城主库",
+      "successStatus": 201,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "JushuitanRenewalController.status",
       "method": "GET",
       "path": "/api/saydian-app/admin/v1/commerce-jobs/token-renewal",

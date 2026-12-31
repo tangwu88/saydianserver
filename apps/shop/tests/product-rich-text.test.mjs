@@ -19,3 +19,10 @@ test('text-only and absent product details remain usable',()=>{
  assert.equal(responsiveProductHtml('<p>商品描述</p>'),'<p>商品描述</p>');
  assert.equal(responsiveProductHtml(null),'');
 });
+
+test('adjacent detail photos meet across editor paragraphs and blank lines while captions remain',()=>{
+ const {joinDetailImages}=module.exports;
+ const a='<img src="a.png">', b='<img src="b.png">';
+ assert.equal(joinDetailImages('<div><p>'+a+'</p><p>&nbsp;<br></p><p>'+b+'</p></div>'),'<div>'+a+b+'</div>');
+ assert.equal(joinDetailImages('<p>'+a+'</p><p>文字说明</p><p>'+b+'</p>'),a+'<p>文字说明</p>'+b);
+});

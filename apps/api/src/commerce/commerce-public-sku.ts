@@ -7,8 +7,10 @@ export function publicSku(sku: {
   marketPriceCents: number | null;
   stock: number;
   enabled: boolean;
+  promotion?: ReturnType<typeof import("./commerce-campaign").applyCampaign>["promotion"];
 }) {
   return {
+    ...(sku.promotion ? { promotion: sku.promotion } : {}),
     id: sku.id,
     specification: sku.specification,
     image: sku.image,

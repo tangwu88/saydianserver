@@ -57,6 +57,7 @@ function fixture() {
           countryCode: "CN",
         }),
     },
+    commerceCampaignSku: { updateMany: vi.fn().mockResolvedValue({count:1}) },
     commerceSku: {
       findMany: vi.fn().mockImplementation(async () => skus),
       update: vi.fn().mockResolvedValue({}),
@@ -119,6 +120,28 @@ function fixture() {
 }
 
 describe("conditional commerce quotation", () => {
+  it("prices and reserves a limited offer only once and rejects a lost inventory race", async () => {
+    const h = fixture();
+    Object.assign(h.skus[0]!, { campaignOffers: [{
+      id: "offer", priceCents: 800, used: 1, quota: 4, minimum: 2, maximum: 3,
+      campaign: { name: "Test", endsAt: new Date("2099-01-01") },
+    }] });
+    const preview = await h.service.previewOrder("member", h.input);
+    expect(preview.quote.subtotalCents).toBe(3399);
+    expect(h.tx.commerceCampaignSku.updateMany).not.toHaveBeenCalled();
+    h.tx.commerceCampaignSku.updateMany.mockResolvedValueOnce({count:0});
+    await expect(h.service.createOrder("member", h.input)).rejects.toThrow("活动库存不足");
+    expect(h.tx.commerceOrder.create).not.toHaveBeenCalled();
+    h.tx.commerceCampaignSku.updateMany.mockClear();
+    const order = await h.service.createOrder("member",h.input);
+    expect(order.items.find(i => i.skuId === "a")).toMatchObject({ campaignOfferId:"offer", quantity:3, unitPriceCents:800 });
+    await h.service.createOrder("member", h.input);
+    expect(h.tx.commerceCampaignSku.updateMany).toHaveBeenCalledOnce();
+    expect(h.tx.commerceCampaignSku.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({id:"offer",used:{lte:1}}), data:{used:{increment:3}},
+    }));
+  });
+
   it("returns a stable fingerprint independent of line order, display copy and unused account balance", async () => {
     const h = fixture(),
       first = await h.service.previewOrder("member", h.input);

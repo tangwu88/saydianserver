@@ -38,13 +38,16 @@
         ><view v-if="mixedKinds" class="purchase-kind"><button :class="!isSizingSku(selectedSku) && 'active'" @click="chooseKind(false)">智能戒指</button><button :class="isSizingSku(selectedSku) && 'active'" @click="chooseKind(true)">尺码测量工具</button></view
         ><text v-if="isSizingSku(selectedSku)" class="sizing-notice">当前选择的是尺码测量工具，不是智能戒指。</text
         ><view class="skus"><button v-for="sku in displayedSkus" :key="sku.id" :class="['sku-option',selectedSku?.id===sku.id && 'active']" :disabled="!availableSku(sku)" :aria-pressed="selectedSku?.id===sku.id" @click="selectSku(sku)">{{ sku.specification || '默认规格' }}<text v-if="sku.stock===0"> · 缺货</text></button></view
-        ><view class="stock">库存 {{ selectedSku?.stock ?? '未获取' }} 件</view
+        ><view v-if="selectedSku?.promotion" class="limited-offer"><b>{{selectedSku.promotion.name}}</b>
+          <text>限时限量购 · {{ new Date(selectedSku.promotion.endsAt).toLocaleString() }} 截止</text>
+          <text>{{ selectedSku.stock ? '剩余 '+selectedSku.stock+' 件' : '活动已售罄' }} · 每单 {{ minimum }} 至 {{ selectedSku.promotion.maximum }} 件</text></view>
+        <view class="stock">库存 {{ selectedSku?.stock ?? '未获取' }} 件</view
         ><view class="quantity"
           ><text>数量</text
           ><view
-            ><button aria-label="减少数量" :disabled="busy || quantity <= 1" @click="quantity = Math.max(1, quantity - 1)">−</button
+            ><button aria-label="减少数量" :disabled="busy || quantity <= minimum" @click="quantity = Math.max(minimum, quantity - 1)">−</button
             ><b>{{ quantity }}</b
-            ><button aria-label="增加数量" :disabled="busy || !canPurchase || quantity >= selectedSku.stock" @click="quantity = Math.min(selectedSku?.stock || 1, quantity + 1)">＋</button></view
+            ><button aria-label="增加数量" :disabled="busy || !canPurchase || quantity >= maximum" @click="quantity = Math.min(maximum, quantity + 1)">＋</button></view
           ></view
         ></view
       ></view
@@ -100,6 +103,8 @@ const product = ref<any>(),
   selectedSku = ref<any>(),
   quantity = ref(1),
   currentImage = ref("");
+const minimum = computed(() => selectedSku.value?.promotion?.minimum ?? 1);
+const maximum = computed(() => Math.min(selectedSku.value?.stock ?? 0, selectedSku.value?.promotion?.maximum ?? 99));
 const mixedKinds = computed(() => product.value?.skus?.some(isSizingSku) && product.value?.skus?.some((sku:any)=>!isSizingSku(sku)));
 const displayedSkus = computed(() => (product.value?.skus || []).filter((sku:any)=>!mixedKinds.value || isSizingSku(sku)===isSizingSku(selectedSku.value)));
 function chooseKind(sizing:boolean) { const group=(product.value?.skus || []).filter((sku:any)=>isSizingSku(sku)===sizing); const next=preferredSku(group); if(next)selectSku(next); }
@@ -191,7 +196,7 @@ async function load() {
     posterUrl.value = '';
     posterError.value = '';
     selectedSku.value = preferredSku(product.value.skus || [], selectedId);
-    quantity.value = Math.max(1, Math.min(quantity.value, selectedSku.value?.stock || 1));
+    quantity.value = Math.max(minimum.value, Math.min(quantity.value, maximum.value));
     currentImage.value = images.value[0] || "";
     visitedImages.value = new Set(currentImage.value ? [currentImage.value] : []);
     mallStorage.remove('product-selection:'+id.value);
@@ -220,7 +225,7 @@ function restoreCheckout() {
 }
 function selectSku(sku: any) {
   selectedSku.value = sku;
-  quantity.value = Math.max(1, Math.min(quantity.value, sku.stock || 1));
+  quantity.value = Math.max(minimum.value, Math.min(quantity.value, maximum.value));
   if (sku.image) currentImage.value = sku.image;
 }
 function ensure(checkStock = true) {
@@ -484,3 +489,5 @@ async function toggleFavorite() {
 </style>
 
 <style scoped>.sku-option{display:flex;align-items:center;text-align:left;gap:5px;margin:0;padding:10px 14px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font-size:14px;line-height:1.5}.sku-option.active{border-color:var(--green);background:var(--mint);color:var(--green)}.sku-option[disabled]{color:#92998f;background:#f3f4f0}.sku-option::after{border:0}</style>
+
+<style scoped>.limited-offer{display:grid;gap:5px;padding:12px 16px;border-radius:12px;background:#fff0e8;color:#923510}.limited-offer text{font-size:13px}</style>

@@ -123,6 +123,14 @@ describe("payment-time stock and historical compatibility", () => {
       expect(h.tx.commerceCouponClaim.updateMany).toHaveBeenCalledOnce();
     },
   );
+  it("returns reserved campaign units even when physical stock was deferred", async () => {
+    const h = fixture(["item"]);
+    Object.assign(h.order.items[0], {campaignOfferId:"limited"});
+    const release = vi.fn().mockResolvedValue({});
+    Object.assign(h.tx,{commerceCampaignSku:{update:release}});
+    await cancelCommerceOrderInTransaction(h.tx,h.order);
+    expect(release).toHaveBeenCalledWith({where:{id:"limited"},data:{used:{decrement:2}}});
+  });
   it("hides backorder debt from publicly purchasable stock", () => {
     expect(
       publicSku({

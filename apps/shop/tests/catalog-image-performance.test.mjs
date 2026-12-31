@@ -33,7 +33,7 @@ function harness(observerAvailable = true) {
     disconnect() { this.disconnected = true; this.targets.clear(); }
     intersect(target) { this.callback([{ target, isIntersecting: true }]); }
   }
-  const api = evaluate("deferred-product-images", { "./catalog-image": catalog }, observerAvailable ? { IntersectionObserver: Observer } : {});
+  const api = evaluate("deferred-product-images", { "./catalog-image": catalog, "./product-rich-text": evaluate("product-rich-text") }, observerAvailable ? { IntersectionObserver: Observer } : {});
   return { ...api, observer: () => observer };
 }
 class Image {

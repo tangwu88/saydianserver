@@ -28,6 +28,7 @@ const routes = [
       { path: "ring-engagement", component: () => import("./views/RingEngagementView.vue") },
       { path: "ring-firmware", component: () => import("./views/RingFirmwareView.vue") },
       { path: "support-chat", component: () => import("./views/OnlineSupportView.vue") },
+      { path: "commerce-campaigns", component: () => import("./views/CommerceCampaignsView.vue") },
       { path: "commerce-gifts", component: () => import("./views/CommerceGiftsView.vue") },
       { path: "us-migration", component: UsMigrationView },
       ...["partner-applications", "partner-agreements"].map(path => ({ path, component: () => import("./views/PartnerOnboardingView.vue") })),

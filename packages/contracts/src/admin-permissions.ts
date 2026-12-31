@@ -27,6 +27,7 @@ export const adminResourcePermissions: Record<string, Rule> = {
   "commerce-after-sales": { ...common, write: [...operations, ...customer, ...finance], refund: finance },
   "commerce-reviews": { read: [...operations, ...customer, ...view], write: [...operations, ...customer] },
   "commerce-coupons": { read: [...operations, ...customer, ...view], write: operations },
+  "commerce-campaigns": { read: operations, write: operations },
   "commerce-gifts": { read: operations, write: [] },
   "commerce-gift-batches": { read: operations, write: [] },
   "commerce-gift-cards": { read: operations, write: [] },

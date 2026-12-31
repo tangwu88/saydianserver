@@ -1,3 +1,4 @@
+import { activeCampaigns, applyCampaign, checkCampaignQuantity } from "./commerce-campaign";
 import { erpCancelledPaidOrder } from "@saydian/app-contracts";
 import { customerOrderErp, customerShipment, orderErpSnapshot, queueMemberOrderSync } from "./order-erp-snapshot";
 import {
@@ -99,7 +100,7 @@ export class CommerceStoreService {
           include: {
             skus: {
               where: { enabled: true },
-              orderBy: { salePriceCents: "asc" },
+              include: activeCampaigns(), orderBy: { salePriceCents: "asc" },
             },
           },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -185,7 +186,7 @@ export class CommerceStoreService {
         include: {
           skus: {
             where: { enabled: true },
-            orderBy: { salePriceCents: "asc" },
+            include: activeCampaigns(), orderBy: { salePriceCents: "asc" },
           },
         },
         orderBy,
@@ -205,7 +206,7 @@ export class CommerceStoreService {
     const row = await this.prisma.commerceProduct.findFirst({
       where: { id, ...publishedCatalog },
       include: {
-        skus: { where: { enabled: true }, orderBy: { salePriceCents: "asc" } },
+        skus: { where: { enabled: true }, include: activeCampaigns(), orderBy: { salePriceCents: "asc" } },
         category: true,
         reviews: {
           where: { published: true },
@@ -225,7 +226,7 @@ export class CommerceStoreService {
           }),
         )
       : false;
-    return { ...row, skus: row.skus.map(publicSku), favorite };
+    return { ...row, skus: row.skus.map((sku) => publicSku(applyCampaign(sku))), favorite };
   }
 
   async cart(userId: string) {
@@ -233,7 +234,7 @@ export class CommerceStoreService {
       where: { userId },
       include: {
         items: {
-          include: { sku: { include: { product: true } } },
+          include: { sku: { include: { product: true, ...activeCampaigns() } } },
           orderBy: { createdAt: "desc" },
         },
       },
@@ -243,12 +244,12 @@ export class CommerceStoreService {
       ...cart,
       items: cart.items.map((item) => ({
         ...item,
-        sku: { ...publicSku(item.sku), product: item.sku.product },
+        sku: { ...publicSku(applyCampaign(item.sku)), product: item.sku.product },
         available:
           item.sku.enabled &&
           !item.sku.product.localArchived &&
           item.sku.product.status === ProductStatus.PUBLISHED &&
-          item.sku.stock >= item.quantity,
+          applyCampaign(item.sku).stock >= item.quantity,
       })),
     };
   }
@@ -262,6 +263,7 @@ export class CommerceStoreService {
   ) {
     quantity = clampQuantity(quantity);
     const sku = await this.prisma.commerceSku.findFirst({
+      include: activeCampaigns(),
       where: {
         id: skuId,
         enabled: true,
@@ -283,6 +285,8 @@ export class CommerceStoreService {
           selected,
         },
       });
+      const offer = sku.campaignOffers?.[0];
+      if (offer) checkCampaignQuantity(offer, saved.quantity);
       if (saved.quantity > 999 || saved.quantity > sku.stock) {
         throw new ConflictException("加入购物车的数量超过库存或单项数量上限");
       }
@@ -391,7 +395,7 @@ export class CommerceStoreService {
     const [
       user,
       address,
-      skus,
+      catalogSkus,
       shippingConfig,
       account,
       claim,
@@ -412,7 +416,7 @@ export class CommerceStoreService {
           }),
       tx.commerceSku.findMany({
         where: { id: { in: [...normalized.keys()] } },
-        include: { product: true },
+        include: { product: true, ...activeCampaigns() },
       }),
       tx.commerceBusinessConfig.findUnique({
         where: { key: "shipping.default" },
@@ -465,6 +469,11 @@ export class CommerceStoreService {
           "delivery_country_unsupported",
           "当前仅支持中国大陆收货，订单以人民币结算。",
         );
+    }
+    const skus = catalogSkus.map(applyCampaign);
+    for (const sku of skus) {
+      const offer = sku.campaignOffers?.[0];
+      if (offer) checkCampaignQuantity(offer, normalized.get(sku.id)!);
     }
     validateSkus(skus, normalized);
     const subtotal = cents(
@@ -614,6 +623,18 @@ export class CommerceStoreService {
             if (!balance.count)
               throw new ConflictException("积分余额不足或尚未完成余额迁移");
           }
+          for (const sku of skus) {
+            const offer = sku.campaignOffers?.[0];
+            if (!offer) continue;
+            const quantity = normalized.get(sku.id)!;
+            const now = new Date();
+            const reserved = await tx.commerceCampaignSku.updateMany({
+              where: { id: offer.id, used: { lte: offer.quota - quantity },
+                campaign: { enabled: true, startsAt: { lte: now }, endsAt: { gt: now } } },
+              data: { used: { increment: quantity } },
+            });
+            if (!reserved.count) throw new ConflictException("活动已结束或活动库存不足，请刷新商品");
+          }
           const order = await tx.commerceOrder.create({
             data: {
               orderNo: commerceNumber("SD"),
@@ -652,6 +673,7 @@ export class CommerceStoreService {
                 create: skus.map((sku) => ({
                   productId: sku.productId,
                   skuId: sku.id,
+                  campaignOfferId: sku.campaignOffers?.[0]?.id ?? null,
                   erpSkuIdSnapshot: sku.erpSkuId,
                   nameSnapshot: sku.product.displayName ?? sku.product.name,
                   specificationSnapshot: sku.specification,
@@ -1067,7 +1089,7 @@ export class CommerceStoreService {
           include: {
             skus: {
               where: { enabled: true },
-              orderBy: { salePriceCents: "asc" },
+              include: activeCampaigns(), orderBy: { salePriceCents: "asc" },
             },
           },
         },
@@ -1447,7 +1469,12 @@ function productCard(product: {
     enabled: boolean;
   }>;
 }) {
-  const available = product.skus.filter((sku) => sku.enabled);
+  const available = product.skus.filter((sku) => sku.enabled).map(applyCampaign);
+  if (available.some((sku) => sku.promotion)) {
+    available.sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || a.salePriceCents - b.salePriceCents);
+  }
+  const promotion = available.find((sku) => sku.stock > 0 && sku.promotion)?.promotion
+    ?? (available.every((sku) => sku.stock <= 0) ? available[0]?.promotion : null);
   return {
     id: product.id,
     categoryId: product.categoryId,
@@ -1456,6 +1483,7 @@ function productCard(product: {
     coverImage: product.coverImage,
     tags: product.tags,
     sales: product.sales,
+    ...(promotion ? { promotion } : {}),
     priceCents: available[0]?.salePriceCents ?? 0,
     marketPriceCents: available[0]?.marketPriceCents ?? null,
     stock: available.reduce((sum, sku) => sum + Math.max(0, sku.stock), 0),

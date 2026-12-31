@@ -15,6 +15,11 @@ const legal = "{documentType,version,title,contentHtml,active,publishedAt?}；�
 const healthBatch = "HealthBatch：JSON {records:[...]}，1–200 条；Idempotency-Key 8–160 字符必填；source可选origin/measurementSource/rawVersion原样独立存储；版本化日汇总另带aggregation:{kind:daily_summary,localDate:YYYY-MM-DD}和source.deviceId；详细记录结构见调用手册";
 const batchResult = "{acceptedIds,rejected:[{id,code,message}],nextCursor}；HTTP 成功不代表全部记录接收";
 export const notes = {
+  "CommerceCampaignController.list": entry("查询商城活动及规格额度", "无", "活动列表，含商品规格、活动价、库存和已占用量", "商城主库"),
+  "CommerceCampaignController.search": entry("搜索活动可选规格", "q：商品名或规格编码", "在售规格及售价、库存，最多50条", "商城主库"),
+  "CommerceCampaignController.create": entry("创建限时限量购", "name、startsAt、endsAt、offers；每项含skuId、priceCents、quota、minimum、maximum", "新活动及编号；重叠时段会被拒绝", "商城主库"),
+  "CommerceCampaignController.edit": entry("修改待开始活动", "id及完整活动配置，同创建", "活动编号；活动开始后拒绝修改", "商城主库"),
+  "CommerceCampaignController.stop": entry("停止商城活动", "id", "活动编号；新订单恢复常规售价", "商城主库"),
   "CatalogPagesController.catalog": entry("中国站公开商品目录", "可选正整数 page", "HTML 商品列表与分页链接", "已上架、未归档的商品"),
   "CatalogPagesController.category": entry("中国站商品分类展示页", "path:id 分类 UUID，可选 page", "HTML 分类商品列表", "公开且包含在售商品的分类"),
   "CatalogPagesController.product": entry("中国站公开商品规格与价格", "path:id 商品 UUID", "HTML 商品资料、启用规格及售价", "按商城公开商品与市场配置读取"),

@@ -1,3 +1,4 @@
+import { CommerceCampaignController } from "./commerce-campaign.controller";
 import { HealthScreenModule } from "../health-screen/health-screen.module";
 import { JushuitanRenewalController } from "./jushuitan-renewal.controller";
 import { AdminHealthScreenController, HealthScoreRulesController } from "./admin-health-screen.controller";
@@ -16,7 +17,7 @@ import { AdminOnlineSupportController } from "./admin-online-support.controller"
 
 @Module({
   imports: [HealthScreenModule, HealthReportsModule, SupportModule, AuthModule],
-  controllers: [JushuitanRenewalController, AdminHealthScreenController, HealthScoreRulesController, AdminLoginController, AdminController, AdminHealthReportsController, AdminEmailDeliveryController, AdminOnlineSupportController],
+  controllers: [CommerceCampaignController, JushuitanRenewalController, AdminHealthScreenController, HealthScoreRulesController, AdminLoginController, AdminController, AdminHealthReportsController, AdminEmailDeliveryController, AdminOnlineSupportController],
   providers: [
     AdminAuthService,
     AdminAuthGuard,

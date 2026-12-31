@@ -47,6 +47,11 @@ export async function cancelCommerceOrderInTransaction(
   if (!changed.count) throw new ConflictException("订单状态已改变，请刷新后重试");
   const deferred = await deferredStockItems(tx, order.items);
   for (const item of order.items) {
+    if (item.campaignOfferId) {
+      await tx.commerceCampaignSku.update({
+        where: { id: item.campaignOfferId }, data: { used: { decrement: item.quantity } },
+      });
+    }
     if (deferred.has(item.id)) continue;
     await tx.commerceSku.update({
       where: { id: item.skuId },

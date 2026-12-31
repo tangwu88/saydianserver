@@ -1,3 +1,4 @@
+import { joinDetailImages } from "./product-rich-text";
 import { catalogImageSource } from "./catalog-image";
 
 const imageTag = /<img\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi;
@@ -9,7 +10,7 @@ type DeferredImage = { marker: string; source: string; original: string; alt: st
 export function prepareProductDescription(value: unknown): { html: string; images: DeferredImage[] } {
   const images: DeferredImage[] = [];
   if (typeof value !== "string") return { html: "", images };
-  const html = value.replace(imageTag, tag => {
+  const html = joinDetailImages(value).replace(imageTag, tag => {
     let source = "", alt = "商品详情图", width = 0, height = 0;
     for (const match of tag.slice(4, -1).matchAll(attribute)) {
       const name = match[1]?.toLowerCase();

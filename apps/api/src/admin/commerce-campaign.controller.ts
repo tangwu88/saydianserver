@@ -1,0 +1,203 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+  UseInterceptors,
+} from "@nestjs/common";
+import { ApiTags } from "@nestjs/swagger";
+import { AdminRole, Prisma } from "@prisma/client";
+import { PrismaService } from "../common/prisma.service";
+import { AdminAuthGuard, AdminRoles } from "./admin-auth";
+import { AdminAuditInterceptor } from "./admin-audit.interceptor";
+
+type Rule = {
+  skuId: string;
+  priceCents: number;
+  minimum: number;
+  maximum: number;
+  quota: number;
+};
+type Form = { name: string; startsAt: string; endsAt: string; offers: Rule[] };
+const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+const integer = (n: unknown, min: number, max: number) =>
+  Number.isSafeInteger(n) && Number(n) >= min && Number(n) <= max;
+
+export function validateCampaign(input: Form, now: Date) {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  const startsAt = new Date(input?.startsAt),
+    endsAt = new Date(input?.endsAt);
+  if (
+    !name ||
+    name.length > 80 ||
+    !Number.isFinite(+startsAt) ||
+    !Number.isFinite(+endsAt) ||
+    endsAt <= startsAt ||
+    endsAt <= now
+  )
+    throw new BadRequestException("请填写活动名称和有效的起止时间");
+  if (
+    !Array.isArray(input.offers) ||
+    !input.offers.length ||
+    input.offers.length > 200
+  )
+    throw new BadRequestException("每次活动请选择 1 至 200 个商品规格");
+  const ids = new Set<string>();
+  const offers = input.offers.map((r) => {
+    if (
+      !r ||
+      !uuid.test(r.skuId) ||
+      ids.has(r.skuId.toLowerCase()) ||
+      !integer(r.priceCents, 1, 2147483647) ||
+      !integer(r.minimum, 1, 99) ||
+      !integer(r.maximum, r.minimum, 99) ||
+      !integer(r.quota, r.minimum, 2147483647)
+    )
+      throw new BadRequestException(
+        "请检查重复规格、活动价、活动库存及每单件数",
+      );
+    const skuId = r.skuId.toLowerCase();
+    ids.add(skuId);
+    return {
+      skuId,
+      priceCents: r.priceCents,
+      minimum: r.minimum,
+      maximum: r.maximum,
+      quota: r.quota,
+    };
+  });
+  return { name, startsAt, endsAt, offers };
+}
+
+const skuSelect = {
+  id: true,
+  erpSkuId: true,
+  specification: true,
+  salePriceCents: true,
+  stock: true,
+  product: { select: { name: true, displayName: true } },
+} as const;
+
+@ApiTags("admin-commerce-campaigns")
+@Controller("api/saydian-app/admin/v1/commerce-campaigns")
+@UseGuards(AdminAuthGuard)
+@UseInterceptors(AdminAuditInterceptor)
+@AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.COMMERCE_OPERATIONS)
+export class CommerceCampaignController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  @Get()
+  list() {
+    return this.prisma.commerceCampaign.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { offers: { include: { sku: { select: skuSelect } } } },
+    });
+  }
+
+  @Get("skus")
+  search(@Query("q") q = "") {
+    const contains = q.trim().slice(0, 100);
+    return this.prisma.commerceSku.findMany({
+      select: skuSelect,
+      take: 50,
+      orderBy: { id: "asc" },
+      where: {
+        enabled: true,
+        product: { status: "PUBLISHED", localArchived: false },
+        OR: [
+          { erpSkuId: { contains } },
+          { product: { displayName: { contains } } },
+          { product: { name: { contains } } },
+        ],
+      },
+    });
+  }
+
+  @Post()
+  create(@Body() input: Form) {
+    return this.save(input);
+  }
+
+  @Patch(":id")
+  edit(@Param("id", ParseUUIDPipe) id: string, @Body() input: Form) {
+    return this.save(input, id);
+  }
+
+  @Post(":id/stop")
+  async stop(@Param("id", ParseUUIDPipe) id: string) {
+    const changed = await this.prisma.commerceCampaign.updateMany({
+      where: { id },
+      data: { enabled: false },
+    });
+    if (!changed.count) throw new NotFoundException("活动不存在");
+    return { id };
+  }
+
+  private save(input: Form, id?: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        // Serialize schedule edits so two administrators cannot publish intersecting offers.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(2130074421)`;
+        const now = new Date();
+        const { name, startsAt, endsAt, offers } = validateCampaign(input, now);
+        if (id) {
+          const editable = await tx.commerceCampaign.updateMany({
+            where: { id, enabled: true, startsAt: { gt: now } },
+            data: { name, startsAt, endsAt },
+          });
+          if (!editable.count)
+            throw new ConflictException("仅待开始的活动可修改");
+        }
+        const skuIds = offers.map((o) => o.skuId);
+        const skus = await tx.commerceSku.findMany({
+          where: {
+            id: { in: skuIds },
+            enabled: true,
+            product: { status: "PUBLISHED", localArchived: false },
+          },
+          select: { id: true, salePriceCents: true },
+        });
+        const prices = new Map(skus.map((s) => [s.id, s.salePriceCents]));
+        if (
+          offers.some(
+            (o) => !prices.has(o.skuId) || o.priceCents > prices.get(o.skuId)!,
+          )
+        )
+          throw new BadRequestException(
+            "请选择在售规格，活动价须小于或等于在售价",
+          );
+        const overlap = await tx.commerceCampaignSku.findFirst({
+          where: {
+            skuId: { in: skuIds },
+            campaign: {
+              ...(id ? { id: { not: id } } : {}),
+              enabled: true,
+              startsAt: { lt: endsAt },
+              endsAt: { gt: startsAt },
+            },
+          },
+        });
+        if (overlap)
+          throw new ConflictException("已有活动在同一时段使用所选规格");
+        if (!id)
+          return tx.commerceCampaign.create({
+            data: { name, startsAt, endsAt, offers: { create: offers } },
+          });
+        await tx.commerceCampaignSku.deleteMany({ where: { campaignId: id } });
+        await tx.commerceCampaignSku.createMany({
+          data: offers.map((o) => ({ ...o, campaignId: id })),
+        });
+        return { id };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+  }
+}
