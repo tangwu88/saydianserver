@@ -20,3 +20,15 @@
 - 2026-12-31T04:04:32.9520722Z：pnpm.cmd test，退出码 0。
 
 - 2026-12-31T04:05:46.3858854Z：pnpm.cmd build，退出码 0。
+
+发布修正：首次 CI 在 Prisma 格式校验停止。已用项目锁定的 Prisma 版本格式化活动模型，git diff -w 确认仅空白调整，prisma validate 通过。重新提交中国站流程。
+
+- 2026-12-31T04:10:08.7249644Z：pnpm.cmd api:docs:check，退出码 0。
+
+- 2026-12-31T04:13:20.1729271Z：pnpm.cmd tools:test，退出码 0。
+
+- 2026-12-31T04:13:59.8267219Z：pnpm.cmd typecheck，退出码 0。
+
+- 2026-12-31T04:16:16.8125387Z：pnpm.cmd test，退出码 0。
+
+- 2026-12-31T04:16:58.6465377Z：pnpm.cmd build，退出码 0。

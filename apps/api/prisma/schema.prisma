@@ -1730,24 +1730,24 @@ model CommerceProduct {
 }
 
 model CommerceSku {
-  id               String              @id @default(uuid()) @db.Uuid
-  legacyId         String?             @unique
-  erpSkuId         String              @unique
+  id               String                @id @default(uuid()) @db.Uuid
+  legacyId         String?               @unique
+  erpSkuId         String                @unique
   erpItemId        String
-  productId        String              @db.Uuid
+  productId        String                @db.Uuid
   specification    String?
   barcode          String?
   image            String?
   salePriceCents   Int
   marketPriceCents Int?
   costPriceCents   Int?
-  stock            Int                 @default(0)
+  stock            Int                   @default(0)
   weightGrams      Int?
-  enabled          Boolean             @default(true)
+  enabled          Boolean               @default(true)
   erpModifiedAt    DateTime?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  product          CommerceProduct     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  product          CommerceProduct       @relation(fields: [productId], references: [id], onDelete: Cascade)
   orderItems       CommerceOrderItem[]
   cartItems        CommerceCartItem[]
   campaignOffers   CommerceCampaignSku[]
@@ -1849,38 +1849,38 @@ model CommerceOrder {
 }
 
 model CommerceCampaign {
-  id        String   @id @default(uuid()) @db.Uuid
-  type      String   @default("LIMITED_SALE")
+  id        String                @id @default(uuid()) @db.Uuid
+  type      String                @default("LIMITED_SALE")
   name      String
   startsAt  DateTime
   endsAt    DateTime
-  enabled   Boolean  @default(true)
+  enabled   Boolean               @default(true)
   offers    CommerceCampaignSku[]
-  createdAt DateTime @default(now())
+  createdAt DateTime              @default(now())
 
   @@index([enabled, startsAt, endsAt])
 }
 
 model CommerceCampaignSku {
-  id             String @id @default(uuid()) @db.Uuid
-  campaignId     String @db.Uuid
-  skuId          String @db.Uuid
-  priceCents     Int
-  quota          Int
-  used           Int @default(0)
-  minimum        Int
-  maximum        Int
-  campaign       CommerceCampaign @relation(fields: [campaignId], references: [id])
-  sku            CommerceSku @relation(fields: [skuId], references: [id])
-  orderItems     CommerceOrderItem[]
+  id         String              @id @default(uuid()) @db.Uuid
+  campaignId String              @db.Uuid
+  skuId      String              @db.Uuid
+  priceCents Int
+  quota      Int
+  used       Int                 @default(0)
+  minimum    Int
+  maximum    Int
+  campaign   CommerceCampaign    @relation(fields: [campaignId], references: [id])
+  sku        CommerceSku         @relation(fields: [skuId], references: [id])
+  orderItems CommerceOrderItem[]
 
   @@unique([campaignId, skuId])
   @@index([skuId])
 }
 
 model CommerceOrderItem {
-  campaignOfferId String? @db.Uuid
-  campaignOffer   CommerceCampaignSku? @relation(fields: [campaignOfferId], references: [id])
+  campaignOfferId             String?                 @db.Uuid
+  campaignOffer               CommerceCampaignSku?    @relation(fields: [campaignOfferId], references: [id])
   giftDiscountCentsSnapshot   Int                     @default(0)
   id                          String                  @id @default(uuid()) @db.Uuid
   orderId                     String                  @db.Uuid
