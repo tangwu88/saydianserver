@@ -6,6 +6,43 @@ import { CommerceStoreService } from "./commerce-store.service";
 import { PrismaService } from "../common/prisma.service";
 
 it.skipIf(process.env.RUN_CAMPAIGN_DB !== "1")(
+  "pages by product and returns every eligible sibling of a matching SKU",
+  async () => {
+    if (!["127.0.0.1", "localhost"].includes(new URL(process.env.DATABASE_URL!).hostname))
+      throw new Error("Requires a local test database");
+    const db = new PrismaClient();
+    const admin = new CommerceCampaignController(db as PrismaService);
+    const key = randomUUID();
+    try {
+      for (let i = 0; i < 13; i++) {
+        const erpItemId = key + "-" + i;
+        await db.commerceProduct.create({ data: {
+          name: erpItemId, erpItemId, status: "PUBLISHED", sort: 13-i,
+          skus: { create: Array.from({ length: i === 0 ? 63 : 1 }, (_, n) => ({
+            erpItemId, erpSkuId: erpItemId + "-" + n, specification: key + "-尺寸" + n,
+            salePriceCents: 900, stock: 0, enabled: n !== 62,
+          })) },
+        } });
+      }
+      const first = await admin.products(key, "1");
+      const second = await admin.products(key, "2");
+      expect(first.total).toBe(13);
+      expect(first.items).toHaveLength(12);
+      expect(second.items).toHaveLength(1);
+      expect(new Set([...first.items, ...second.items].map(p => p.id)).size).toBe(13);
+      for (const term of [key + "-尺寸61", (key + "-0-61").toUpperCase()]) {
+        const match = await admin.products(term);
+        expect(match.total).toBe(1);
+        expect(match.items[0]!.skus).toHaveLength(62);
+      }
+      expect((await admin.products(key + "-尺寸62")).total).toBe(0);
+    } finally {
+      await db.$disconnect();
+    }
+  },
+);
+
+it.skipIf(process.env.RUN_CAMPAIGN_DB !== "1")(
   "honors campaign rules from publication through order cancellation in PostgreSQL",
   async () => {
     const url = new URL(process.env.DATABASE_URL!);

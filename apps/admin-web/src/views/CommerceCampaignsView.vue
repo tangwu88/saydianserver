@@ -2,14 +2,7 @@
 import { onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api, readableError, responseData } from "../api";
-type Sku = {
-  id: string;
-  erpSkuId: string;
-  specification: string;
-  salePriceCents: number;
-  stock: number;
-  product: { name: string; displayName?: string };
-};
+import CampaignProductPicker, { type CampaignSku as Sku } from "../components/CampaignProductPicker.vue";
 type Rule = {
   sku: Sku;
   price: number;
@@ -27,8 +20,8 @@ type Campaign = {
 };
 const path = "/commerce-campaigns";
 const rows = ref<Campaign[]>([]),
-  options = ref<Sku[]>([]),
   rules = ref<Rule[]>([]);
+const picking = ref(false);
 const editing = ref(""),
   name = ref(""),
   dates = ref<[Date, Date] | null>(null),
@@ -53,18 +46,6 @@ async function load() {
     ElMessage.error(readableError(e));
   }
 }
-let searchId = 0;
-async function search(q: string) {
-  const id = ++searchId;
-  try {
-    const data = responseData<Sku[]>(
-      await api.get(path + "/skus", { params: { q } }),
-    );
-    if (id === searchId) options.value = data;
-  } catch (e) {
-    ElMessage.error(readableError(e));
-  }
-}
 function open(c?: Campaign) {
   editing.value = c?.id || "";
   name.value = c?.name || "";
@@ -72,11 +53,12 @@ function open(c?: Campaign) {
   rules.value =
     c?.offers.map((o) => ({ ...o, price: o.priceCents / 100 })) || [];
   dialog.value = true;
-  void search("");
 }
-function add(id: string) {
-  const sku = options.value.find((s) => s.id === id);
-  if (sku && !rules.value.some((o) => o.sku.id === id))
+function add(skus: Sku[]) {
+  const ids = new Set(rules.value.map(rule => rule.sku.id));
+  for (const sku of skus) {
+    if (ids.has(sku.id)) continue;
+    ids.add(sku.id);
     rules.value.push({
       sku,
       price: sku.salePriceCents / 100,
@@ -84,6 +66,8 @@ function add(id: string) {
       maximum: 1,
       quota: Math.max(1, sku.stock),
     });
+  }
+  picking.value = false;
 }
 async function save() {
   if (!name.value.trim() || !dates.value || !rules.value.length)
@@ -211,23 +195,12 @@ onMounted(load);
             start-placeholder="开始时间"
             end-placeholder="结束时间"
         /></el-form-item>
-        <el-form-item label="选择商品规格"
-          ><el-select
-            :model-value="undefined"
-            filterable
-            remote
-            :remote-method="search"
-            placeholder="搜索商品名称或 SKU 编码"
-            @change="add"
-          >
-            <el-option
-              v-for="s in options"
-              :key="s.id"
-              :label="skuLabel(s)"
-              :value="s.id"
-              :disabled="rules.some((o) => o.sku.id === s.id)"
-            /> </el-select
-        ></el-form-item>
+        <el-form-item label="活动商品">
+          <el-button type="primary" plain @click="picking = true">选择商品</el-button>
+          <span class="selected-count">已添加 {{ rules.length }} 个规格</span>
+        </el-form-item>
+        <CampaignProductPicker v-if="picking && dialog"
+          :existing-ids="rules.map(rule => rule.sku.id)" @close="picking = false" @add="add" />
         <el-table :data="rules" empty-text="尚未添加规格">
           <el-table-column label="商品 / 规格" min-width="180"
             ><template #default="{ row }"
@@ -313,4 +286,5 @@ onMounted(load);
 .el-input-number {
   width: 100%;
 }
+.selected-count { margin-left: 12px; color: var(--el-text-color-secondary); }
 </style>

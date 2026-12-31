@@ -1,6 +1,6 @@
 # API 逐路由目录
 
-本文件由控制器和人工复核说明生成，共 **703 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
+本文件由控制器和人工复核说明生成，共 **704 条 HTTP 路由**。这代表源码覆盖，不代表生产业务全部可用。
 
 调用前先读 [接口调用手册](api-guide.md)；上线缺口见 [旧后台对接与缺陷清单](api-coverage.md)。
 
@@ -452,7 +452,7 @@
 | `GET /api/saydian-app/v2/files/:id/image` | 公开商品图片轻量版本 | public | path:id，query:width，header:if-none-match；id为公开admin-content图片UUID；width必填，仅160/480/960/1440；If-None-Match可选 | WebP图片原比例缩小不放大；ETag/304及24小时浏览器缓存；不存在或私有图片404 | 只允许ACTIVE、无会员所有者的admin-content；原图接口不变；不代理外部URL；处理并发/输入像素/字节与缓存有界 |
 | `GET /api/saydian-app/v2/files/:id` | 获取公开头像 | public | path:id；id=文件 UUID；仅 ACTIVE 且 purpose=avatar 或 admin-content 的文件 | 原始文件流，不包裹 JSON；反馈/ECG 不可经此接口下载 | 原有对象存储或 Say Ring 专用服务器持久目录 |
 
-## 管理后台接口（225）
+## 管理后台接口（226）
 
 | 方法与路径 | 用途 | 鉴权/角色 | 参数与请求 | data / 返回 | 依赖 |
 | --- | --- | --- | --- | --- | --- |
@@ -605,6 +605,7 @@
 | `POST /api/saydian-app/admin/v1/notification-campaigns/:id/schedule` | 安排营销通知 | admin: SUPER_ADMIN, APP_OPERATIONS | path:id；id=草稿UUID | 计划任务；实际发送由Worker完成并逐用户记录 | 推送供应商 |
 | `GET /api/saydian-app/admin/v1/commerce-campaigns` | 查询商城活动及规格额度 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | 无 | 活动列表，含商品规格、活动价、库存和已占用量 | 商城主库 |
 | `GET /api/saydian-app/admin/v1/commerce-campaigns/skus` | 搜索活动可选规格 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | query:q?；q：商品名或规格编码 | 在售规格及售价、库存，最多50条 | 商城主库 |
+| `GET /api/saydian-app/admin/v1/commerce-campaigns/products` | 按商品浏览活动可选规格 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | query:q?，query:page?；page、q：商品名称、商品编码、规格名称或 SKU 编码 | 每页12件在售商品，含各商品全部已启用规格、售价和库存 | 商城主库 |
 | `POST /api/saydian-app/admin/v1/commerce-campaigns` | 创建限时限量购 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | name、startsAt、endsAt、offers；每项含skuId、priceCents、quota、minimum、maximum | 新活动及编号；重叠时段会被拒绝 | 商城主库 |
 | `PATCH /api/saydian-app/admin/v1/commerce-campaigns/:id` | 修改待开始活动 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | path:id；id及完整活动配置，同创建 | 活动编号；活动开始后拒绝修改 | 商城主库 |
 | `POST /api/saydian-app/admin/v1/commerce-campaigns/:id/stop` | 停止商城活动 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | path:id；id | 活动编号；新订单恢复常规售价 | 商城主库 |

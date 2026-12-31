@@ -121,6 +121,41 @@ export class CommerceCampaignController {
     });
   }
 
+  @Get("products")
+  async products(@Query("q") q = "", @Query("page") page = "1") {
+    const pageNumber = Number(page);
+    const pageSize = 12;
+    if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > Math.floor(2147483647 / pageSize))
+      throw new BadRequestException("商品页码无效");
+    const match = { contains: q.trim().slice(0, 100), mode: "insensitive" as const };
+    const where: Prisma.CommerceProductWhereInput = {
+      status: "PUBLISHED",
+      localArchived: false,
+      skus: { some: { enabled: true } },
+    };
+    if (match.contains) {
+      where.OR = [
+        { name: match }, { displayName: match }, { erpItemId: match },
+        { skus: { some: { enabled: true, OR: [{ specification: match }, { erpSkuId: match }] } } },
+      ];
+    }
+    const [total, items] = await this.prisma.$transaction([
+      this.prisma.commerceProduct.count({ where }),
+      this.prisma.commerceProduct.findMany({
+        where, skip: (pageNumber - 1) * pageSize, take: pageSize,
+        orderBy: [{ sort: "desc" }, { id: "asc" }],
+        select: {
+          id: true, name: true, displayName: true, erpItemId: true,
+          skus: {
+            where: { enabled: true }, orderBy: { erpSkuId: "asc" },
+            select: { id: true, erpSkuId: true, specification: true, salePriceCents: true, stock: true },
+          },
+        },
+      }),
+    ]);
+    return { items, total, pageSize };
+  }
+
   @Post()
   create(@Body() input: Form) {
     return this.save(input);

@@ -17,6 +17,7 @@ const batchResult = "{acceptedIds,rejected:[{id,code,message}],nextCursor}；HTT
 export const notes = {
   "CommerceCampaignController.list": entry("查询商城活动及规格额度", "无", "活动列表，含商品规格、活动价、库存和已占用量", "商城主库"),
   "CommerceCampaignController.search": entry("搜索活动可选规格", "q：商品名或规格编码", "在售规格及售价、库存，最多50条", "商城主库"),
+  "CommerceCampaignController.products": entry("按商品浏览活动可选规格", "page、q：商品名称、商品编码、规格名称或 SKU 编码", "每页12件在售商品，含各商品全部已启用规格、售价和库存", "商城主库"),
   "CommerceCampaignController.create": entry("创建限时限量购", "name、startsAt、endsAt、offers；每项含skuId、priceCents、quota、minimum、maximum", "新活动及编号；重叠时段会被拒绝", "商城主库"),
   "CommerceCampaignController.edit": entry("修改待开始活动", "id及完整活动配置，同创建", "活动编号；活动开始后拒绝修改", "商城主库"),
   "CommerceCampaignController.stop": entry("停止商城活动", "id", "活动编号；新订单恢复常规售价", "商城主库"),

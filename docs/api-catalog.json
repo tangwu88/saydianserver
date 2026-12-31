@@ -10846,6 +10846,47 @@
       }
     },
     {
+      "key": "CommerceCampaignController.products",
+      "method": "GET",
+      "path": "/api/saydian-app/admin/v1/commerce-campaigns/products",
+      "auth": "admin",
+      "roles": [
+        "SUPER_ADMIN",
+        "COMMERCE_OPERATIONS"
+      ],
+      "parameters": [
+        {
+          "in": "query",
+          "name": "q",
+          "type": "unknown",
+          "optional": true
+        },
+        {
+          "in": "query",
+          "name": "page",
+          "type": "unknown",
+          "optional": true
+        }
+      ],
+      "envelope": "v2",
+      "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+      "summary": "按商品浏览活动可选规格",
+      "request": "page、q：商品名称、商品编码、规格名称或 SKU 编码",
+      "response": "每页12件在售商品，含各商品全部已启用规格、售价和库存",
+      "dependency": "商城主库",
+      "successStatus": 200,
+      "contract": {
+        "status": "unreviewed",
+        "requestSchema": null,
+        "requestExample": null,
+        "responseSchema": null,
+        "responseExample": null,
+        "contentType": "application/json",
+        "source": "apps/api/src/admin/commerce-campaign.controller.ts",
+        "note": "字段级 Schema 尚待复核；路由存在不代表客户端解析或业务已验收。"
+      }
+    },
+    {
       "key": "CommerceCampaignController.create",
       "method": "POST",
       "path": "/api/saydian-app/admin/v1/commerce-campaigns",
