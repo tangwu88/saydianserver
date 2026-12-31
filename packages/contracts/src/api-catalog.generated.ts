@@ -10949,9 +10949,9 @@ export const apiCatalog: ApiCatalog = {
       ],
       "envelope": "v2",
       "source": "apps/api/src/admin/commerce-campaign.controller.ts",
-      "summary": "修改待开始活动",
-      "request": "id及完整活动配置，同创建",
-      "response": "活动编号；活动开始后拒绝修改",
+      "summary": "编辑商城活动",
+      "request": "id、版本号version及完整活动配置；兼容旧版待开始活动编辑",
+      "response": "保留已占用库存和订单成交价；过期版本、库存不足或时段冲突返回409；已停止的活动保持停止",
       "dependency": "商城主库",
       "successStatus": 200,
       "contract": {

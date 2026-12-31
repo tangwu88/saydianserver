@@ -138,10 +138,42 @@ it.skipIf(process.env.RUN_CAMPAIGN_DB !== "1")(
       await expect(
         store.createOrder(user.id, { ...input, idempotencyKey: randomUUID() }),
       ).rejects.toThrow("活动库存不足");
+      let version = campaign.version;
+      const edit = (changes: Partial<typeof form>) =>
+        admin.edit(campaign.id, { ...form, ...changes, version });
+      const discounted = { ...form.offers[0]!, priceCents: 650, quota: 6, minimum: 1 };
+      await expect(edit({ offers: [{ ...discounted, quota: 1 }] })).rejects.toThrow("已占用");
+      const attemptsToEdit = await Promise.allSettled([
+        edit({ offers: [discounted] }), edit({ offers: [discounted] }),
+      ]);
+      expect(attemptsToEdit.filter(r => r.status === "fulfilled")).toHaveLength(1);
+      version++;
+      expect((await store.product(product.id)).skus[0]).toMatchObject({ salePriceCents: 650, stock: 4 });
+      const next = await store.createOrder(user.id, { ...input, idempotencyKey: randomUUID() });
+      expect(next.items[0]).toMatchObject({ unitPriceCents: 650, campaignOfferId: campaign.offers[0]!.id });
+      const second = await db.commerceSku.create({ data: {
+        productId: product.id, erpItemId: key, erpSkuId: key + "-second", salePriceCents: 1200, stock: 5,
+      } });
+      await edit({ offers: [{ ...discounted, skuId: second.id }] });
+      version++;
+      expect((await store.product(product.id)).skus.find(s => s.id === skuId)?.salePriceCents).toBe(1200);
+      expect(await db.commerceOrderItem.findFirstOrThrow({ where: { orderId: saved.id } }))
+        .toMatchObject({ unitPriceCents: 999, campaignOfferId: campaign.offers[0]!.id });
       await store.cancelOrder(user.id, saved.id);
-      expect((await store.product(product.id)).skus[0]!.stock).toBe(2);
+      await edit({ offers: [discounted] });
+      version++;
+      expect((await store.product(product.id)).skus.find(s => s.id === skuId)?.stock).toBe(4);
+      const past = { startsAt: new Date(Date.now()-120_000).toISOString(), endsAt: new Date(Date.now()-60_000).toISOString() };
+      await edit(past);
+      version++;
+      await edit({ ...past, name: "Updated ended campaign" });
+      version++;
+      await edit({ offers: [discounted] });
+      version++;
       await admin.stop(campaign.id);
-      expect((await store.product(product.id)).skus[0]).toMatchObject({
+      version++;
+      await edit({ name: "Updated stopped campaign" });
+      expect((await store.product(product.id)).skus.find(s => s.id === skuId)).toMatchObject({
         salePriceCents: 1200,
         stock: 20,
       });

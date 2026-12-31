@@ -4,6 +4,7 @@ export function activeCampaigns(now = new Date()) {
   return {
     campaignOffers: {
       where: {
+        enabled: true,
         campaign: {
           enabled: true,
           type: "LIMITED_SALE",

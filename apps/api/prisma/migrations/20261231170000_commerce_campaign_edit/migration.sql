@@ -1,0 +1,2 @@
+ALTER TABLE "CommerceCampaign" ADD COLUMN "version" INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE "CommerceCampaignSku" ADD COLUMN "enabled" BOOLEAN NOT NULL DEFAULT true;

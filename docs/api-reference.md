@@ -607,7 +607,7 @@
 | `GET /api/saydian-app/admin/v1/commerce-campaigns/skus` | 搜索活动可选规格 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | query:q?；q：商品名或规格编码 | 在售规格及售价、库存，最多50条 | 商城主库 |
 | `GET /api/saydian-app/admin/v1/commerce-campaigns/products` | 按商品浏览活动可选规格 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | query:q?，query:page?；page、q：商品名称、商品编码、规格名称或 SKU 编码 | 每页12件在售商品，含各商品全部已启用规格、售价和库存 | 商城主库 |
 | `POST /api/saydian-app/admin/v1/commerce-campaigns` | 创建限时限量购 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | name、startsAt、endsAt、offers；每项含skuId、priceCents、quota、minimum、maximum | 新活动及编号；重叠时段会被拒绝 | 商城主库 |
-| `PATCH /api/saydian-app/admin/v1/commerce-campaigns/:id` | 修改待开始活动 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | path:id；id及完整活动配置，同创建 | 活动编号；活动开始后拒绝修改 | 商城主库 |
+| `PATCH /api/saydian-app/admin/v1/commerce-campaigns/:id` | 编辑商城活动 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | path:id；id、版本号version及完整活动配置；兼容旧版待开始活动编辑 | 保留已占用库存和订单成交价；过期版本、库存不足或时段冲突返回409；已停止的活动保持停止 | 商城主库 |
 | `POST /api/saydian-app/admin/v1/commerce-campaigns/:id/stop` | 停止商城活动 | admin: SUPER_ADMIN, COMMERCE_OPERATIONS | path:id；id | 活动编号；新订单恢复常规售价 | 商城主库 |
 | `GET /api/saydian-app/admin/v1/commerce-jobs/token-renewal` | 读取聚水潭自动续期状态 | admin: SUPER_ADMIN, INTEGRATION_ADMIN, COMMERCE_OPERATIONS, READ_ONLY | 无请求体 | 仅非敏感有效期、计划、最近结果；不返回令牌 | 后台ERP任务读取角色 |
 | `PUT /api/saydian-app/admin/v1/commerce-jobs/token-renewal` | 配置聚水潭自动续期 | admin: SUPER_ADMIN, INTEGRATION_ADMIN | {enabled,accessToken?,refreshToken?,issuedAt?,expiresAt?}；首次启用或重新授权须同次令牌及有效期 | 非敏感计划；令牌加密存储、不回显；续期中禁止覆盖 | 超级管理员或集成管理员；真实续期由遵守维护开关的Worker执行 |

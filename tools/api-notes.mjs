@@ -19,7 +19,7 @@ export const notes = {
   "CommerceCampaignController.search": entry("搜索活动可选规格", "q：商品名或规格编码", "在售规格及售价、库存，最多50条", "商城主库"),
   "CommerceCampaignController.products": entry("按商品浏览活动可选规格", "page、q：商品名称、商品编码、规格名称或 SKU 编码", "每页12件在售商品，含各商品全部已启用规格、售价和库存", "商城主库"),
   "CommerceCampaignController.create": entry("创建限时限量购", "name、startsAt、endsAt、offers；每项含skuId、priceCents、quota、minimum、maximum", "新活动及编号；重叠时段会被拒绝", "商城主库"),
-  "CommerceCampaignController.edit": entry("修改待开始活动", "id及完整活动配置，同创建", "活动编号；活动开始后拒绝修改", "商城主库"),
+  "CommerceCampaignController.edit": entry("编辑商城活动", "id、版本号version及完整活动配置；兼容旧版待开始活动编辑", "保留已占用库存和订单成交价；过期版本、库存不足或时段冲突返回409；已停止的活动保持停止", "商城主库"),
   "CommerceCampaignController.stop": entry("停止商城活动", "id", "活动编号；新订单恢复常规售价", "商城主库"),
   "CatalogPagesController.catalog": entry("中国站公开商品目录", "可选正整数 page", "HTML 商品列表与分页链接", "已上架、未归档的商品"),
   "CatalogPagesController.category": entry("中国站商品分类展示页", "path:id 分类 UUID，可选 page", "HTML 分类商品列表", "公开且包含在售商品的分类"),

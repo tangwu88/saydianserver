@@ -9,20 +9,22 @@ type Rule = {
   minimum: number;
   maximum: number;
   quota: number;
+  used: number;
 };
 type Campaign = {
   id: string;
   name: string;
   enabled: boolean;
+  version: number;
   startsAt: string;
   endsAt: string;
-  offers: (Omit<Rule, "price"> & { used: number; priceCents: number })[];
+  offers: (Omit<Rule, "price"> & { priceCents: number })[];
 };
 const path = "/commerce-campaigns";
 const rows = ref<Campaign[]>([]),
   rules = ref<Rule[]>([]);
 const picking = ref(false);
-const editing = ref(""),
+const editing = ref<Campaign | null>(null),
   name = ref(""),
   dates = ref<[Date, Date] | null>(null),
   dialog = ref(false),
@@ -47,7 +49,7 @@ async function load() {
   }
 }
 function open(c?: Campaign) {
-  editing.value = c?.id || "";
+  editing.value = c || null;
   name.value = c?.name || "";
   dates.value = c ? [new Date(c.startsAt), new Date(c.endsAt)] : null;
   rules.value =
@@ -65,6 +67,7 @@ function add(skus: Sku[]) {
       minimum: 1,
       maximum: 1,
       quota: Math.max(1, sku.stock),
+      used: 0,
     });
   }
   picking.value = false;
@@ -72,6 +75,11 @@ function add(skus: Sku[]) {
 async function save() {
   if (!name.value.trim() || !dates.value || !rules.value.length)
     return ElMessage.warning("请填写活动名称、起止时间并添加规格");
+  if (editing.value && stage(editing.value) === "已结束" && dates.value[1].getTime() > Date.now()) {
+    try {
+      await ElMessageBox.confirm("新的结束时间在未来，保存后活动将按新时段生效。", "确认调整活动时间");
+    } catch { return; }
+  }
   busy.value = true;
   try {
     const data = {
@@ -86,7 +94,7 @@ async function save() {
         quota: o.quota,
       })),
     };
-    if (editing.value) await api.patch(path + "/" + editing.value, data);
+    if (editing.value) await api.patch(path + "/" + editing.value.id, { ...data, version: editing.value.version });
     else await api.post(path, data);
     dialog.value = false;
     await load();
@@ -165,7 +173,7 @@ onMounted(load);
       >
       <el-table-column label="操作"
         ><template #default="{ row }">
-          <el-button v-if="stage(row) === '待开始'" link @click="open(row)"
+          <el-button link @click="open(row)"
             >编辑</el-button
           >
           <el-button
@@ -185,6 +193,8 @@ onMounted(load);
     >
       <el-form label-position="top">
         <el-form-item label="适用范围">赛电商城全渠道 · 全部用户</el-form-item>
+        <el-alert v-if="editing" :closable="false" type="info"
+          :title="editing.enabled ? '新规则按活动时间生效，已下单商品保留成交价。' : '此活动已停止，保存后仍保持停止状态。'" />
         <el-form-item label="活动名称"
           ><el-input v-model="name" maxlength="80"
         /></el-form-item>
@@ -207,7 +217,7 @@ onMounted(load);
               >{{ skuLabel(row.sku)
               }}<small
                 >在售价 ¥{{ (row.sku.salePriceCents / 100).toFixed(2) }} ·
-                商品库存 {{ row.sku.stock }}</small
+                商品库存 {{ row.sku.stock }}<template v-if="editing"> · 活动已占用 {{ row.used }} 件</template></small
               ></template
             ></el-table-column
           >
@@ -217,7 +227,7 @@ onMounted(load);
                 v-model="row.price"
                 :precision="2"
                 :min="0.01"
-                :max="row.sku.salePriceCents / 100"
+                :max="editing && (!editing.enabled || stage(editing) === '已结束') ? undefined : row.sku.salePriceCents / 100"
                 :controls="false" /></template
           ></el-table-column>
           <el-table-column label="活动总库存" width="120"
@@ -225,7 +235,7 @@ onMounted(load);
               ><el-input-number
                 v-model="row.quota"
                 :precision="0"
-                :min="1"
+                :min="Math.max(1, row.used)"
                 :controls="false" /></template
           ></el-table-column>
           <el-table-column label="每单最少" width="100"

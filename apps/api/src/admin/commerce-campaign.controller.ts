@@ -26,12 +26,12 @@ type Rule = {
   maximum: number;
   quota: number;
 };
-type Form = { name: string; startsAt: string; endsAt: string; offers: Rule[] };
+type Form = { name: string; startsAt: string; endsAt: string; offers: Rule[]; version?: number };
 const uuid = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
 const integer = (n: unknown, min: number, max: number) =>
   Number.isSafeInteger(n) && Number(n) >= min && Number(n) <= max;
 
-export function validateCampaign(input: Form, now: Date) {
+export function validateCampaign(input: Form, now: Date, editing = false) {
   const name = typeof input?.name === "string" ? input.name.trim() : "";
   const startsAt = new Date(input?.startsAt),
     endsAt = new Date(input?.endsAt);
@@ -41,7 +41,7 @@ export function validateCampaign(input: Form, now: Date) {
     !Number.isFinite(+startsAt) ||
     !Number.isFinite(+endsAt) ||
     endsAt <= startsAt ||
-    endsAt <= now
+    (!editing && endsAt <= now)
   )
     throw new BadRequestException("请填写活动名称和有效的起止时间");
   if (
@@ -98,7 +98,7 @@ export class CommerceCampaignController {
   list() {
     return this.prisma.commerceCampaign.findMany({
       orderBy: { createdAt: "desc" },
-      include: { offers: { include: { sku: { select: skuSelect } } } },
+      include: { offers: { where: { enabled: true }, include: { sku: { select: skuSelect } } } },
     });
   }
 
@@ -170,7 +170,7 @@ export class CommerceCampaignController {
   async stop(@Param("id", ParseUUIDPipe) id: string) {
     const changed = await this.prisma.commerceCampaign.updateMany({
       where: { id },
-      data: { enabled: false },
+      data: { enabled: false, version: { increment: 1 } },
     });
     if (!changed.count) throw new NotFoundException("活动不存在");
     return { id };
@@ -182,14 +182,21 @@ export class CommerceCampaignController {
         // Serialize schedule edits so two administrators cannot publish intersecting offers.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(2130074421)`;
         const now = new Date();
-        const { name, startsAt, endsAt, offers } = validateCampaign(input, now);
+        const { name, startsAt, endsAt, offers } = validateCampaign(input, now, !!id);
+        let willRun = endsAt > now;
         if (id) {
-          const editable = await tx.commerceCampaign.updateMany({
-            where: { id, enabled: true, startsAt: { gt: now } },
-            data: { name, startsAt, endsAt },
+          const campaign = await tx.commerceCampaign.findUnique({ where: { id } });
+          if (!campaign) throw new NotFoundException("活动不存在");
+          // Older admin clients only support edits before the campaign starts.
+          const legacyEdit = input.version === undefined && campaign.enabled && campaign.startsAt > now;
+          if (!legacyEdit && input.version !== campaign.version)
+            throw new ConflictException("活动已更新，请刷新活动列表后重新编辑");
+          const changed = await tx.commerceCampaign.updateMany({
+            where: { id, version: campaign.version },
+            data: { name, startsAt, endsAt, version: { increment: 1 } },
           });
-          if (!editable.count)
-            throw new ConflictException("仅待开始的活动可修改");
+          if (!changed.count) throw new ConflictException("活动已更新，请刷新活动列表后重新编辑");
+          willRun = willRun && campaign.enabled;
         }
         const skuIds = offers.map((o) => o.skuId);
         const skus = await tx.commerceSku.findMany({
@@ -201,22 +208,30 @@ export class CommerceCampaignController {
           select: { id: true, salePriceCents: true },
         });
         const prices = new Map(skus.map((s) => [s.id, s.salePriceCents]));
+        const retained = id && !willRun
+          ? await tx.commerceCampaignSku.findMany({
+              where: { campaignId: id, enabled: true }, select: { skuId: true, priceCents: true },
+            })
+          : [];
+        const previousPrices = new Map(retained.map(o => [o.skuId, o.priceCents]));
         if (
           offers.some(
-            (o) => !prices.has(o.skuId) || o.priceCents > prices.get(o.skuId)!,
+            (o) => o.priceCents !== previousPrices.get(o.skuId) &&
+              (!prices.has(o.skuId) || o.priceCents > prices.get(o.skuId)!),
           )
         )
           throw new BadRequestException(
             "请选择在售规格，活动价须小于或等于在售价",
           );
-        const overlap = await tx.commerceCampaignSku.findFirst({
+        const overlap = willRun && await tx.commerceCampaignSku.findFirst({
           where: {
+            enabled: true,
             skuId: { in: skuIds },
             campaign: {
               ...(id ? { id: { not: id } } : {}),
               enabled: true,
               startsAt: { lt: endsAt },
-              endsAt: { gt: startsAt },
+              endsAt: { gt: startsAt > now ? startsAt : now },
             },
           },
         });
@@ -226,10 +241,26 @@ export class CommerceCampaignController {
           return tx.commerceCampaign.create({
             data: { name, startsAt, endsAt, offers: { create: offers } },
           });
-        await tx.commerceCampaignSku.deleteMany({ where: { campaignId: id } });
-        await tx.commerceCampaignSku.createMany({
-          data: offers.map((o) => ({ ...o, campaignId: id })),
+        // Retired rules remain addressable by orders that may be cancelled later.
+        await tx.commerceCampaignSku.updateMany({
+          where: { campaignId: id, enabled: true, skuId: { notIn: skuIds } },
+          data: { enabled: false },
         });
+        // Update rules in place, checking the latest occupied quantity under the row lock.
+        const written = await tx.$executeRaw`
+          INSERT INTO "CommerceCampaignSku" AS existing
+            ("id", "campaignId", "skuId", "priceCents", "minimum", "maximum", "quota")
+          SELECT gen_random_uuid(), ${id}::uuid, r."skuId", r."priceCents", r.minimum, r.maximum, r.quota
+          FROM jsonb_to_recordset(${JSON.stringify(offers)}::jsonb)
+            AS r("skuId" uuid, "priceCents" integer, minimum integer, maximum integer, quota integer)
+          ORDER BY r."skuId"
+          ON CONFLICT ("campaignId", "skuId") DO UPDATE SET
+            "priceCents" = EXCLUDED."priceCents", "minimum" = EXCLUDED."minimum",
+            "maximum" = EXCLUDED."maximum", "quota" = EXCLUDED."quota", "enabled" = true
+          WHERE existing."used" <= EXCLUDED."quota"
+        `;
+        if (written !== offers.length)
+          throw new ConflictException("活动总库存不能低于该规格已占用的件数，请刷新后核对");
         return { id };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },

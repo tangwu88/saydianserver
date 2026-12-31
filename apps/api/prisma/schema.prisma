@@ -1855,6 +1855,7 @@ model CommerceCampaign {
   startsAt  DateTime
   endsAt    DateTime
   enabled   Boolean               @default(true)
+  version   Int                   @default(1)
   offers    CommerceCampaignSku[]
   createdAt DateTime              @default(now())
 
@@ -1868,6 +1869,7 @@ model CommerceCampaignSku {
   priceCents Int
   quota      Int
   used       Int                 @default(0)
+  enabled    Boolean             @default(true)
   minimum    Int
   maximum    Int
   campaign   CommerceCampaign    @relation(fields: [campaignId], references: [id])

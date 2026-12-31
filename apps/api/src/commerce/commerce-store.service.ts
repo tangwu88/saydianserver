@@ -629,7 +629,9 @@ export class CommerceStoreService {
             const quantity = normalized.get(sku.id)!;
             const now = new Date();
             const reserved = await tx.commerceCampaignSku.updateMany({
-              where: { id: offer.id, used: { lte: offer.quota - quantity },
+              where: { id: offer.id, enabled: true, priceCents: offer.priceCents,
+                minimum: offer.minimum, maximum: offer.maximum, quota: offer.quota,
+                used: { lte: offer.quota - quantity },
                 campaign: { enabled: true, startsAt: { lte: now }, endsAt: { gt: now } } },
               data: { used: { increment: quantity } },
             });
